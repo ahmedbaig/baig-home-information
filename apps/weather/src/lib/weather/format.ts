@@ -1,7 +1,8 @@
-const compass = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+import { COMPASS_POINTS } from '../constants';
+import type { DaySummary, Forecast } from './types';
 
 export function direction(degrees: number): string {
-  return compass[Math.round((((degrees % 360) + 360) % 360) / 45) % 8] ?? 'N';
+  return COMPASS_POINTS[Math.round((((degrees % 360) + 360) % 360) / 45) % 8] ?? 'N';
 }
 
 export function round(value: number): string {
@@ -27,4 +28,15 @@ export function timeIn(iso: string, timezone: string): string {
     minute: '2-digit',
     hourCycle: 'h23'
   });
+}
+
+export function days(forecast: Forecast): DaySummary[] {
+  const d = forecast.daily;
+  return d.time.map((date, i) => ({
+    date,
+    code: d.weather_code[i] ?? 0,
+    max: d.temperature_2m_max[i] ?? 0,
+    min: d.temperature_2m_min[i] ?? 0,
+    rainChance: d.precipitation_probability_max[i] ?? 0
+  }));
 }

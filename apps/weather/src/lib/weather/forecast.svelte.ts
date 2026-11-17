@@ -1,7 +1,5 @@
 import { ApiError } from '@dashboard/sdk';
-import type { Forecast, ForecastLoader, Place } from './types';
-
-export type ForecastStatus = 'idle' | 'loading' | 'ready' | 'error';
+import type { Forecast, ForecastLoader, ForecastStatus, Place } from './types';
 
 export class ForecastStore {
   data = $state<Forecast | null>(null);

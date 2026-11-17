@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createApiClient, hasScope, type ModuleContext } from '@dashboard/sdk';
   import { Button, EmptyState, Panel } from '@dashboard/ui';
-  import { moduleInfo, home } from './module-info';
+  import { moduleInfo, home } from './constants';
   import { forecastLoader } from './weather/api';
   import WeatherView from './weather/WeatherView.svelte';
 

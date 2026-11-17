@@ -1,9 +1,4 @@
-export interface ZoneTime {
-  time: string;
-  date: string;
-  minutes: number;
-  offsetMinutes: number;
-}
+import type { ZoneTime } from './types';
 
 export function zoneTime(nowMs: number, timezone: string): ZoneTime {
   const now = new Date(nowMs);

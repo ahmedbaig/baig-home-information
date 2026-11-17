@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Sky } from './codes';
+  import type { Sky } from './types';
 
   interface Props {
     sky: Sky;

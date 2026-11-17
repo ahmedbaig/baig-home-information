@@ -44,13 +44,18 @@ export interface DaySummary {
   rainChance: number;
 }
 
-export function days(forecast: Forecast): DaySummary[] {
-  const d = forecast.daily;
-  return d.time.map((date, i) => ({
-    date,
-    code: d.weather_code[i] ?? 0,
-    max: d.temperature_2m_max[i] ?? 0,
-    min: d.temperature_2m_min[i] ?? 0,
-    rainChance: d.precipitation_probability_max[i] ?? 0
-  }));
+export type ForecastStatus = 'idle' | 'loading' | 'ready' | 'error';
+
+export type Sky = 'clear' | 'partly' | 'cloud' | 'fog' | 'rain' | 'storm';
+
+export interface Zone {
+  id: string;
+  label: string;
+}
+
+export interface ZoneTime {
+  time: string;
+  date: string;
+  minutes: number;
+  offsetMinutes: number;
 }

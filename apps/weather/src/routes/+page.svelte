@@ -1,13 +1,13 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { apiBase } from '$lib/env';
-  import { devScopes, moduleInfo } from '$lib/module-info';
-  import WeatherModule from '$lib/WeatherModule.svelte';
+  import { apiBase, authMode } from '#lib/env.ts';
+  import { devScopes, moduleInfo } from '#lib/constants.ts';
+  import WeatherModule from '#lib/WeatherModule.svelte';
   import { Session, canDevLogin, createApiClient, type ModuleContext } from '@dashboard/sdk';
-  import { Button, DevLogin, EmptyState, Panel, Splash } from '@dashboard/ui';
+  import { Button, DevLogin, EmptyState, LoginForm, Panel, Splash } from '@dashboard/ui';
   import { onMount } from 'svelte';
 
-  const session = new Session(createApiClient({ baseUrl: apiBase }));
+  const session = new Session(createApiClient({ baseUrl: apiBase }), { mode: authMode });
   const devLoginAllowed = canDevLogin(location.hostname);
 
   const ctx = $derived<ModuleContext | null>(
@@ -43,14 +43,18 @@
 
   {#if ctx}
     <WeatherModule {ctx} />
-  {:else if session.status === 'signed-out' && devLoginAllowed}
+  {:else if session.status === 'signed-out' && session.mode === 'dev' && devLoginAllowed}
     <div class="center">
       <DevLogin scopes={devScopes} onlogin={(values) => session.devLogin(values)} />
     </div>
   {:else if session.status === 'signed-out'}
-    <Panel>
-      <EmptyState label="401" title="Signed out" message="Sign in through the dashboard." />
-    </Panel>
+    <div class="center">
+      <LoginForm
+        error={session.error?.message ?? null}
+        fieldErrors={session.error?.fieldErrors() ?? {}}
+        onlogin={(values) => session.login(values)}
+      />
+    </div>
   {:else if session.status === 'error'}
     <Panel>
       <EmptyState

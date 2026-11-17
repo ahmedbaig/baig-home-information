@@ -4,11 +4,12 @@
   import { Clock } from './clock.svelte';
   import { ForecastStore } from './forecast.svelte';
   import ForecastStrip from './ForecastStrip.svelte';
-  import { timeIn } from './format';
+  import { days, timeIn } from './format';
   import NowCard from './NowCard.svelte';
   import RadarPanel from './RadarPanel.svelte';
   import TimeZones from './TimeZones.svelte';
-  import { days, type ForecastLoader, type Place } from './types';
+  import type { ForecastLoader, Place } from './types';
+  import { FORECAST_REFRESH_MS, HOME_TIMEZONE } from '../constants';
   import { Zones } from './zones.svelte';
 
   interface Props {
@@ -18,7 +19,7 @@
     refreshMs?: number;
   }
 
-  let { load, place, index = 2, refreshMs = 15 * 60_000 }: Props = $props();
+  let { load, place, index = 2, refreshMs = FORECAST_REFRESH_MS }: Props = $props();
 
   const store = new ForecastStore(
     untrack(() => load),
@@ -28,7 +29,7 @@
   const zones = new Zones();
 
   const forecast = $derived(store.data);
-  const home = $derived(forecast?.timezone ?? 'Australia/Sydney');
+  const home = $derived(forecast?.timezone ?? HOME_TIMEZONE);
 
   $effect(() => clock.start());
 

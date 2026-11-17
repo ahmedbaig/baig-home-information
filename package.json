@@ -10,10 +10,11 @@
     "dev": "PUBLIC_MOCK=1 PUBLIC_MANIFEST_URL=/manifest.dev.json pnpm --parallel --filter \"./apps/*\" dev",
     "build": "pnpm --filter \"./apps/*\" build",
     "check": "tsc -p tsconfig.json && pnpm -r check",
-    "test": "pnpm -r --if-present test",
+    "test": "pnpm -r --workspace-concurrency=1 --if-present test",
     "lint": "prettier --check . && eslint .",
     "format": "prettier --write .",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "dev:edge": "PUBLIC_AUTH_MODE=password PUBLIC_MANIFEST_URL=/manifest.dev.json pnpm --parallel --filter \"./apps/*\" dev"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",

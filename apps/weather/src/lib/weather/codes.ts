@@ -1,4 +1,4 @@
-export type Sky = 'clear' | 'partly' | 'cloud' | 'fog' | 'rain' | 'storm';
+import type { Sky } from './types';
 
 const table: Record<number, [string, Sky]> = {
   0: ['Clear', 'clear'],
