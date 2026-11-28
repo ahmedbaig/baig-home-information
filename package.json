@@ -1,5 +1,5 @@
 {
-  "name": "baig-home-weather",
+  "name": "baig-home-information",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.21.0",
@@ -7,14 +7,14 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "PUBLIC_MOCK=1 PUBLIC_MANIFEST_URL=/manifest.dev.json pnpm --parallel --filter \"./apps/*\" dev",
+    "dev": "PUBLIC_MOCK=1 pnpm --filter @dashboard/information dev",
     "build": "pnpm --filter \"./apps/*\" build",
     "check": "tsc -p tsconfig.json && pnpm -r check",
     "test": "pnpm -r --workspace-concurrency=1 --if-present test",
     "lint": "prettier --check . && eslint .",
     "format": "prettier --write .",
     "e2e": "playwright test",
-    "dev:edge": "PUBLIC_AUTH_MODE=password PUBLIC_MANIFEST_URL=/manifest.dev.json pnpm --parallel --filter \"./apps/*\" dev"
+    "dev:edge": "PUBLIC_AUTH_MODE=password pnpm --filter @dashboard/information dev"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",

@@ -55,7 +55,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       matrix:
-        app: [weather, shell]
+        app: [information]
     steps:
       - uses: actions/checkout@v7
 

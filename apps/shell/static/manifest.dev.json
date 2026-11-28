@@ -1,8 +1,0 @@
-[
-  {
-    "id": "weather",
-    "title": "Weather",
-    "url": "http://localhost:5181/src/module.ts",
-    "scope": "weather:read"
-  }
-]

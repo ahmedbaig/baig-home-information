@@ -23,15 +23,8 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'pnpm --filter @dashboard/weather preview',
+      command: 'pnpm --filter @dashboard/information preview',
       url: 'http://localhost:4181',
-      env: mockEnv,
-      reuseExistingServer: !ci,
-      timeout: 120_000
-    },
-    {
-      command: 'pnpm --filter @dashboard/shell preview',
-      url: 'http://localhost:4173',
       env: mockEnv,
       reuseExistingServer: !ci,
       timeout: 120_000

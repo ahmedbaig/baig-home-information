@@ -1,8 +1,0 @@
-[
-  {
-    "id": "weather",
-    "title": "Weather",
-    "url": "https://weather.dashboard.example.com/module/module.js",
-    "scope": "weather:read"
-  }
-]
