@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { EmptyState } from '@dashboard/ui';
   import { untrack } from 'svelte';
   import type { CarApi } from '../car/types';
   import { ROUTES_REFRESH_MS } from '../constants';
@@ -273,7 +274,7 @@
       <span class="mono muted note">{routes.length} saved · sampled every {slotMinutes} min, 05:00–23:00</span>
     </div>
     {#if routes.length === 0}
-      <p class="muted body">No routes yet. Use Add route above to save the first one.</p>
+      <EmptyState quiet title="No routes yet" message="Use Add route above to save the first one." />
     {:else}
       <div class="tiles">
         {#each routes as route (route.id)}

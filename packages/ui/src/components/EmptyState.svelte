@@ -6,12 +6,13 @@
     message?: string;
     label?: string;
     action?: Snippet;
+    quiet?: boolean;
   }
 
-  let { title, message, label, action }: Props = $props();
+  let { title, message, label, action, quiet = false }: Props = $props();
 </script>
 
-<div class="empty">
+<div class="empty" class:quiet>
   {#if label}<p class="label">{label}</p>{/if}
   <p class="title">{title}</p>
   {#if message}<p class="message">{message}</p>{/if}
@@ -24,6 +25,26 @@
     justify-items: start;
     gap: 6px;
     padding: 40px 24px;
+  }
+
+  .quiet {
+    justify-items: center;
+    text-align: center;
+    padding: 28px 16px;
+    gap: 4px;
+  }
+
+  .quiet .title {
+    font-family: var(--font-mono);
+    font-size: var(--size-label);
+    font-weight: 400;
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--ink-60);
+  }
+
+  .quiet .message {
+    font-size: 13px;
   }
 
   .label {

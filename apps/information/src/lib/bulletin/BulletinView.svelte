@@ -214,7 +214,7 @@
           </span>
         </a>
       {/each}
-      {#if wire.length === 0}<p class="muted body">Nothing on the wire yet.</p>{/if}
+      {#if wire.length === 0}<EmptyState quiet title="Nothing on the wire" message="New items land here as they arrive." />{/if}
       <button type="button" class="manage" onclick={() => (showSources = !showSources)}>
         {showSources ? 'Hide sources' : 'Manage sources →'}
       </button>

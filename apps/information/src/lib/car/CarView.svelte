@@ -406,7 +406,7 @@
             <td class="num">{formatNumber(trip.energyKwh, 1)} kWh</td>
             <td class="num">{formatNumber(trip.efficiencyKwhPer100km, 1)}</td>
           {/snippet}
-          {#snippet empty()}No trips recorded yet.{/snippet}
+          {#snippet empty()}<EmptyState quiet title="No trips" message="Trips appear after the car reports a drive." />{/snippet}
         </Table>
         {#if pages > 1}
           <div class="pager">
