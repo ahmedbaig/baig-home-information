@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, EmptyState, Eyebrow, Panel } from '@dashboard/ui';
+  import { Button, EmptyState } from '@dashboard/ui';
   import { untrack } from 'svelte';
   import { Clock } from './clock.svelte';
   import { ForecastStore } from './forecast.svelte';
@@ -46,11 +46,11 @@
 <div class="view">
   <header class="header">
     <div>
-      <Eyebrow {index}>{place.name} · Open-Meteo</Eyebrow>
-      <h1 class="title">Sky &amp; <em>time</em></h1>
+      <div class="k">{String(index).padStart(2, '0')} / {place.name} · Open-Meteo</div>
+      <h1 class="serif">Sky &amp; <i>time</i></h1>
     </div>
     {#if forecast}
-      <span class="refreshed">forecast refreshed {timeIn(forecast.fetchedAt, home)}</span>
+      <span class="mono refreshed">forecast refreshed {timeIn(forecast.fetchedAt, home)}</span>
     {/if}
   </header>
 
@@ -61,7 +61,7 @@
     </div>
     <ForecastStrip days={days(forecast)} />
   {:else if store.status === 'error'}
-    <Panel>
+    <section class="glass state">
       <EmptyState
         label={store.error?.code}
         title="Could not load the forecast"
@@ -71,11 +71,11 @@
           <Button onclick={() => store.refresh()}>Try again</Button>
         {/snippet}
       </EmptyState>
-    </Panel>
+    </section>
   {:else}
-    <Panel>
+    <section class="glass state">
       <EmptyState label="Loading" title="Fetching the forecast" />
-    </Panel>
+    </section>
   {/if}
 
   <TimeZones {zones} now={clock.now} {home} />
@@ -83,8 +83,9 @@
 
 <style>
   .view {
-    display: grid;
-    gap: var(--space-gap);
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
     min-width: 0;
   }
 
@@ -94,30 +95,32 @@
     align-items: flex-end;
     justify-content: space-between;
     gap: 12px;
+    border-bottom: 1px solid rgba(16, 16, 20, 0.16);
     padding-bottom: 16px;
-    border-bottom: 1px solid var(--line);
   }
 
-  .title {
-    margin-top: 8px;
-    font-size: var(--size-hero);
+  h1 {
+    margin: 8px 0 0;
+    font-size: 56px;
+    line-height: 0.95;
+  }
+
+  h1 :global(i) {
+    color: var(--accent-ink);
   }
 
   .refreshed {
-    font-family: var(--font-mono);
-    font-size: var(--size-small);
+    font-size: 12px;
     color: var(--ink-60);
   }
 
   .top {
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: var(--space-gap);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
   }
 
-  @media (max-width: 900px) {
-    .top {
-      grid-template-columns: minmax(0, 1fr);
-    }
+  .state {
+    padding: 20px;
   }
 </style>

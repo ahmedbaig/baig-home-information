@@ -29,13 +29,15 @@
 </script>
 
 <div class="module">
-  <PageTabs {router} pages={PAGES} />
+  {#if !ctx.embedded}
+    <PageTabs {router} pages={PAGES} />
+  {/if}
   {#if router.current === 'weather'}
     <WeatherView load={forecast} place={home} {index} />
   {:else if router.current === 'car'}
-    <CarView api={car} {index} />
+    <CarView api={car} routesApi={traffic} {index} navigate={(id) => router.go(id)} />
   {:else if router.current === 'routes'}
-    <RoutesView api={traffic} {index} />
+    <RoutesView api={traffic} carApi={car} {index} />
   {:else if router.current === 'bulletin'}
     <BulletinView api={bulletin} {index} {isAdmin} />
   {/if}

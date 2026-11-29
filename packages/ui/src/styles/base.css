@@ -65,3 +65,61 @@ h3 em {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.glass {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-border);
+  outline: 1px solid var(--glass-outline);
+  outline-offset: 0;
+  box-shadow: var(--glass-shadow);
+  border-radius: 0;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.serif {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.serif i,
+i.serif {
+  font-family: var(--font-accent);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.k {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(16, 16, 20, 0.6);
+  font-weight: 500;
+}
+
+.chip {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 0;
+  border: 1px solid rgba(16, 16, 20, 0.18);
+  background: transparent;
+  color: rgba(16, 16, 20, 0.74);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.chip[aria-pressed='true'],
+.chip.on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper, #f2f1ee);
+}

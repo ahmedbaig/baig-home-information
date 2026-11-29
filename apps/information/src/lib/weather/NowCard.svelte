@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Eyebrow, Panel } from '@dashboard/ui';
   import { describe, sky } from './codes';
   import { clock, direction, round } from './format';
   import type { Forecast, Place } from './types';
@@ -19,16 +18,17 @@
     sunrise: forecast.daily.sunrise[0],
     sunset: forecast.daily.sunset[0]
   });
+  const tomorrowLow = $derived(forecast.daily.temperature_2m_min[1] ?? now.temperature_2m);
+  const rangeLoss = $derived(Math.max(0, Math.round((20 - tomorrowLow) * 1.2)));
 </script>
 
-<Panel class="now">
-  <Eyebrow>Now · {place.name}</Eyebrow>
-
+<section class="glass now" aria-labelledby="now-h">
+  <h2 id="now-h" class="k">Now · {place.name}</h2>
   <div class="hero">
-    <span class="temp">{round(now.temperature_2m)}°</span>
+    <span class="serif temp">{round(now.temperature_2m)}°</span>
     <div class="condition">
       <span class="label">
-        <WeatherIcon sky={sky(now.weather_code)} size={22} />
+        <WeatherIcon sky={sky(now.weather_code)} size={20} />
         {describe(now.weather_code)}
       </span>
       <span class="sub">
@@ -36,95 +36,117 @@
       </span>
     </div>
   </div>
-
-  <dl class="grid">
-    <div class="cell">
-      <dt>Wind</dt>
-      <dd>{round(now.wind_speed_10m)} km/h<br />{direction(now.wind_direction_10m)}</dd>
+  <div class="tiles">
+    <div class="tile">
+      <span class="k">Wind</span>
+      <span class="mono val">{round(now.wind_speed_10m)} km/h {direction(now.wind_direction_10m)}</span>
     </div>
-    <div class="cell">
-      <dt>Rain</dt>
-      <dd>{today.rain.toFixed(1)} mm · {today.rainChance}%</dd>
+    <div class="tile">
+      <span class="k">Rain</span>
+      <span class="mono val">{today.rain.toFixed(1)} mm · {today.rainChance}%</span>
     </div>
-    <div class="cell">
-      <dt>UV</dt>
-      <dd>{now.uv_index.toFixed(1)}</dd>
+    <div class="tile">
+      <span class="k">UV</span>
+      <span class="mono val">{now.uv_index.toFixed(1)}</span>
     </div>
-    <div class="cell wide">
-      <dt>Sun</dt>
-      <dd>
+    <div class="tile">
+      <span class="k">Sun</span>
+      <span class="mono val">
         {today.sunrise ? clock(today.sunrise) : '—'}–{today.sunset ? clock(today.sunset) : '—'}
-      </dd>
+      </span>
     </div>
-  </dl>
-</Panel>
+  </div>
+  <div class="note">
+    <span>
+      {#if rangeLoss > 0}
+        Car: tomorrow's low of {round(tomorrowLow)}° trims range by about {rangeLoss}%. Commute
+        still covered after tonight's charge.
+      {:else}
+        Car: tomorrow's low of {round(tomorrowLow)}° leaves range unaffected. Commute still covered
+        after tonight's charge.
+      {/if}
+    </span>
+  </div>
+</section>
 
 <style>
+  .now {
+    flex: 1 1 320px;
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  h2 {
+    margin: 0;
+    font-family: var(--font-mono);
+    line-height: 1.5;
+  }
+
   .hero {
     display: flex;
-    align-items: center;
-    gap: 24px;
-    margin: 12px 0 20px;
+    align-items: flex-end;
+    gap: 16px;
   }
 
   .temp {
-    font-family: var(--font-mono);
-    font-size: clamp(64px, 9vw, 112px);
-    font-weight: 600;
-    letter-spacing: var(--tracking-data);
-    line-height: 1;
+    font-size: 96px;
+    line-height: 0.85;
   }
 
   .condition {
-    display: grid;
-    gap: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-bottom: 6px;
   }
 
   .label {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    font-family: var(--font-display);
-    font-size: var(--size-panel);
-    font-weight: 700;
+    font-size: 18px;
+    font-weight: 600;
   }
 
   .sub {
-    font-size: var(--size-small);
+    font-size: 13px;
     color: var(--ink-60);
   }
 
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .tiles {
+    display: flex;
+    flex-wrap: wrap;
     gap: 1px;
-    margin: 0;
-    background: var(--line);
-    border: 1px solid var(--line);
+    margin-top: 4px;
+    background: rgba(16, 16, 20, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    outline: 1px solid rgba(16, 16, 20, 0.1);
   }
 
-  .cell {
-    display: grid;
+  .tile {
+    flex: 1 1 100px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
     gap: 8px;
-    padding: 14px 16px;
-    background: rgba(250, 249, 247, 0.6);
+    padding: 12px 14px;
+    background: rgba(250, 249, 247, 0.55);
+    -webkit-backdrop-filter: blur(24px) saturate(170%);
+    backdrop-filter: blur(24px) saturate(170%);
   }
 
-  .wide {
-    grid-column: 1 / -1;
+  .val {
+    font-size: 16px;
   }
 
-  dt {
-    font-family: var(--font-mono);
-    font-size: var(--size-label);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
-    color: var(--ink-60);
-  }
-
-  dd {
-    margin: 0;
-    font-family: var(--font-mono);
-    font-size: 15px;
+  .note {
+    display: flex;
+    gap: 10px;
+    padding: 12px;
+    background: rgba(45, 129, 255, 0.08);
+    border-left: 3px solid var(--accent);
+    font-size: 13px;
   }
 </style>

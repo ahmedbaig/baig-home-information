@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Button, Panel } from '@dashboard/ui';
   import { offsetLabel, zoneTime } from './time';
   import type { Zones } from './zones.svelte';
 
@@ -38,27 +37,29 @@
   }
 </script>
 
-<Panel>
+<section class="glass panel" aria-labelledby="tz-h">
   <div class="head">
-    <h2 class="title">Time zones</h2>
+    <h2 id="tz-h">Time zones</h2>
     {#if zones.available.length > 0}
       <form class="add" onsubmit={add}>
-        <label class="label" for="zone-pick">Add</label>
-        <select id="zone-pick" bind:value={picked}>
-          {#each zones.available as zone (zone.id)}
-            <option value={zone.id}>{zone.label}</option>
-          {/each}
-        </select>
-        <Button type="submit" variant="primary">Add zone</Button>
+        <label class="k pick">
+          Add
+          <select bind:value={picked} aria-label="Time zone to add">
+            {#each zones.available as zone (zone.id)}
+              <option value={zone.id}>{zone.label}</option>
+            {/each}
+          </select>
+        </label>
+        <button type="submit" class="primary">Add zone</button>
       </form>
     {/if}
   </div>
 
-  <ul class="zones">
+  <div class="tiles">
     {#each rows as row (row.id)}
-      <li class="zone">
+      <div class="tile">
         <div class="top">
-          <span class="label">{row.label}</span>
+          <span class="k">{row.label}</span>
           <button
             class="remove"
             type="button"
@@ -67,64 +68,99 @@
           >
         </div>
         <span class="time">{row.time}</span>
-        <span class="meta">{row.date} · {row.diff}</span>
+        <span class="mono muted day">{row.date} · {row.diff}</span>
         <div class="bar" aria-hidden="true">
           <span class="hours"></span>
           <span class={['mark', { off: !row.working }]} style:left={`${row.position}%`}></span>
         </div>
-        <span class="meta">{row.working ? 'Working hours' : 'Outside 9–5'}</span>
-      </li>
+        <span class="muted work">{row.working ? 'Working hours' : 'Outside 9–5'}</span>
+      </div>
     {/each}
-  </ul>
-</Panel>
+  </div>
+</section>
 
 <style>
+  .panel {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
   .head {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 18px;
-  }
-
-  .title {
-    font-size: var(--size-panel);
-  }
-
-  .add {
-    display: flex;
     align-items: center;
     gap: 10px;
   }
 
+  h2 {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+
+  .add {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .pick {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
   select {
-    min-height: var(--target-min);
-    min-width: 160px;
+    min-height: 44px;
     padding: 0 12px;
-    border: 1px solid var(--ink-20);
+    border: 1px solid rgba(16, 16, 20, 0.2);
     background: var(--raised);
     color: var(--ink);
-    font-family: var(--font-mono);
+    font: inherit;
     font-size: 14px;
+    text-transform: none;
+    letter-spacing: 0;
   }
 
-  .zones {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  .primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 16px;
+    border: 1px solid var(--ink);
+    background: var(--ink);
+    color: var(--raised);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .tiles {
+    display: flex;
+    flex-wrap: wrap;
     gap: 1px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    background: var(--line);
-    border: 1px solid var(--line);
+    background: rgba(16, 16, 20, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    outline: 1px solid rgba(16, 16, 20, 0.1);
   }
 
-  .zone {
-    display: grid;
+  .tile {
+    flex: 1 1 200px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
     gap: 8px;
     padding: 18px 20px;
-    background: rgba(250, 249, 247, 0.6);
+    background: rgba(250, 249, 247, 0.55);
+    -webkit-backdrop-filter: blur(24px) saturate(170%);
+    backdrop-filter: blur(24px) saturate(170%);
   }
 
   .top {
@@ -133,65 +169,58 @@
     align-items: center;
   }
 
-  .label {
-    font-family: var(--font-mono);
-    font-size: var(--size-label);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
-    color: var(--ink-60);
-  }
-
   .remove {
-    width: 24px;
-    height: 24px;
-    padding: 0;
+    width: 28px;
+    height: 28px;
     border: 0;
     background: transparent;
-    color: var(--ink-60);
-    font-size: 16px;
+    color: rgba(16, 16, 20, 0.5);
     cursor: pointer;
-  }
-
-  .remove:hover {
-    color: var(--danger);
   }
 
   .time {
     font-family: var(--font-mono);
     font-size: 34px;
     font-weight: 600;
-    letter-spacing: var(--tracking-data);
-    line-height: 1.1;
+    letter-spacing: -0.02em;
   }
 
-  .meta {
-    font-family: var(--font-mono);
-    font-size: var(--size-small);
+  .day {
+    font-size: 12px;
+  }
+
+  .muted {
     color: var(--ink-60);
   }
 
   .bar {
-    position: relative;
     height: 4px;
-    background: var(--ink-10);
+    background: rgba(16, 16, 20, 0.08);
+    position: relative;
   }
 
   .hours {
     position: absolute;
-    inset: 0 auto 0 37.5%;
-    width: 33.33%;
-    background: var(--ink-20);
+    top: 0;
+    bottom: 0;
+    left: 37.5%;
+    width: 33.3%;
+    background: rgba(16, 16, 20, 0.12);
   }
 
   .mark {
     position: absolute;
-    top: -4px;
+    top: -3px;
     width: 2px;
-    height: 12px;
+    height: 10px;
     background: var(--accent);
   }
 
   .mark.off {
     background: var(--ink);
+  }
+
+  .work {
+    font-size: 11px;
   }
 </style>

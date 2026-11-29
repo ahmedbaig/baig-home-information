@@ -11,66 +11,50 @@
   let { days }: Props = $props();
 </script>
 
-<ol class="strip" aria-label="7 day forecast">
+<section class="tiles" aria-label="Seven days">
   {#each days as day (day.date)}
     {@const label = dayLabel(day.date)}
-    <li class="day">
-      <span class="eyebrow">{label.weekday} {label.day}</span>
-      <WeatherIcon sky={sky(day.code)} label={describe(day.code)} />
-      <span class="temps">
-        <span>{round(day.max)}°</span>
-        <span class="min">{round(day.min)}°</span>
-      </span>
-      <span class="rain">rain {day.rainChance}%</span>
-    </li>
+    <div class="tile">
+      <span class="k">{label.weekday} {label.day}</span>
+      <WeatherIcon sky={sky(day.code)} label={describe(day.code)} size={28} />
+      <span class="mono temps">{round(day.max)}° <span class="muted">{round(day.min)}°</span></span>
+      <span class="mono muted rain">rain {day.rainChance}%</span>
+    </div>
   {/each}
-</ol>
+</section>
 
 <style>
-  .strip {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+  .tiles {
+    display: flex;
+    flex-wrap: wrap;
     gap: 1px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    background: var(--line);
-    border: 1px solid var(--glass-border);
-    box-shadow: var(--glass-shadow);
+    background: rgba(16, 16, 20, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    outline: 1px solid rgba(16, 16, 20, 0.1);
   }
 
-  .day {
-    display: grid;
-    gap: 10px;
+  .tile {
+    flex: 1 1 130px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
     padding: 18px 20px;
-    background: var(--glass-bg);
-    -webkit-backdrop-filter: var(--glass-filter);
-    backdrop-filter: var(--glass-filter);
-  }
-
-  .eyebrow,
-  .rain {
-    font-family: var(--font-mono);
-    font-size: var(--size-label);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
-    color: var(--ink-60);
+    background: rgba(250, 249, 247, 0.55);
+    -webkit-backdrop-filter: blur(24px) saturate(170%);
+    backdrop-filter: blur(24px) saturate(170%);
   }
 
   .temps {
-    display: flex;
-    gap: 10px;
-    font-family: var(--font-mono);
-    font-size: 16px;
+    font-size: 15px;
   }
 
-  .min {
-    color: var(--ink-40);
+  .rain {
+    font-size: 11px;
   }
 
-  @media (max-width: 900px) {
-    .strip {
-      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-    }
+  .muted {
+    color: var(--ink-60);
   }
 </style>

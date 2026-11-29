@@ -177,6 +177,7 @@ export interface ModuleContext {
   user: User;
   navigate(path: string): void;
   theme: Theme;
+  embedded?: boolean;
 }
 
 export interface ModuleHandle {

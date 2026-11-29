@@ -1,26 +1,170 @@
 <script lang="ts">
-  import { Badge, Button, EmptyState, Eyebrow, Panel, Stat, StatusDot, Table } from '@dashboard/ui';
+  import { Button, EmptyState, Table } from '@dashboard/ui';
   import { untrack } from 'svelte';
-  import { CAR_HISTORY_HOURS, CAR_REFRESH_MS, CAR_TRIPS_PAGE_SIZE } from '../constants';
+  import {
+    CAR_REFRESH_MS,
+    CAR_TRIPS_PAGE_SIZE,
+    HOME_TIMEZONE,
+    LOCALE,
+    VEHICLE_PHOTO_PATH
+  } from '../constants';
   import { formatAgo, formatDateTime, formatDuration, formatNumber } from '../shared/format';
   import LoadState from '../shared/LoadState.svelte';
-  import PageHeader from '../shared/PageHeader.svelte';
-  import Sparkline from '../shared/Sparkline.svelte';
+  import { Resource } from '../shared/resource.svelte';
+  import type { RouteList, TrafficApi } from '../traffic/types';
   import { CarStore } from './car.svelte';
   import type { CarApi, Trip } from './types';
 
   interface Props {
     api: CarApi;
+    routesApi: TrafficApi;
     index: number;
+    navigate?: (page: string) => void;
   }
 
-  let { api, index }: Props = $props();
+  let { api, routesApi, index, navigate }: Props = $props();
+
+  const photoUrl = new URL(VEHICLE_PHOTO_PATH, import.meta.url).href;
+  let photoOk = $state(true);
+
+  const DAYS = 15;
+  const DEFAULT_KWH_PER_KM = 0.18;
+  const RANGE_FULL_KM = 500;
+  const ARC = 263.9;
 
   const store = new CarStore(untrack(() => api));
+  const routeList = new Resource<RouteList>((signal) => untrack(() => routesApi).list(signal));
   const vehicle = $derived(store.vehicle);
-  const battery = $derived((store.history.data ?? []).map((p) => p.batteryPercent));
   const tripsPage = $derived(store.trips.data);
   const pages = $derived(Math.max(1, Math.ceil((tripsPage?.total ?? 0) / CAR_TRIPS_PAGE_SIZE)));
+  const routes = $derived(routeList.data?.routes ?? []);
+
+  const battery = $derived(vehicle?.batteryPercent ?? 0);
+  const capacity = $derived(vehicle?.batteryCapacityKwh ?? 0);
+  const phase = $derived(
+    vehicle?.charging ? 'Charging' : vehicle?.onTrip ? 'On a trip' : 'Parked'
+  );
+  const mood = $derived(battery < 25 ? 'running low' : battery < 60 ? 'half full' : 'well charged');
+
+  const perKm = $derived.by(() => {
+    const trips = tripsPage?.trips ?? [];
+    const km = trips.reduce((sum, t) => sum + t.distanceKm, 0);
+    const kwh = trips.reduce((sum, t) => sum + t.energyKwh, 0);
+    return km > 0 && kwh > 0 ? kwh / km : DEFAULT_KWH_PER_KM;
+  });
+
+  const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: HOME_TIMEZONE });
+  const daily = $derived.by(() => {
+    const totals = new Map<string, number>();
+    for (const t of tripsPage?.trips ?? []) {
+      const key = dayKey.format(new Date(t.startedAt));
+      totals.set(key, (totals.get(key) ?? 0) + t.distanceKm);
+    }
+    const out: number[] = [];
+    for (let i = DAYS - 1; i >= 0; i--) {
+      out.push(totals.get(dayKey.format(new Date(Date.now() - i * 86_400_000))) ?? 0);
+    }
+    return out;
+  });
+  const peak = $derived(Math.max(1, ...daily));
+  const typical = $derived.by(() => {
+    const used = daily.filter((d) => d > 0).sort((a, b) => a - b);
+    return used.length ? (used[Math.floor(used.length / 2)] ?? 0) : 0;
+  });
+
+  const needs = (distanceKm: number) =>
+    capacity > 0 ? ((distanceKm * perKm) / capacity) * 100 : 0;
+
+  const cards = $derived(
+    routes.map((route) => {
+      const km = (route.latest?.distanceM ?? 0) / 1000;
+      const need = needs(km);
+      const status = !route.latest ? 'PLAN' : battery - need < 20 ? 'CHARGE' : 'OK';
+      return {
+        id: route.id,
+        name: route.name,
+        status,
+        when: `${route.origin.label} → ${route.destination.label}`,
+        need: route.latest
+          ? `Needs ${Math.round(need)}% · you have ${Math.round(battery)}%`
+          : 'Not sampled yet'
+      };
+    })
+  );
+
+  let from = $state('Home');
+  let to = $state('');
+  let leave = $state('');
+  let reserve = $state(20);
+
+  const target = $derived(
+    routes.find(
+      (r) =>
+        to.trim() !== '' &&
+        (r.name.toLowerCase() === to.trim().toLowerCase() ||
+          r.destination.label.toLowerCase() === to.trim().toLowerCase())
+    )
+  );
+  const plan = $derived.by(() => {
+    const km = (target?.latest?.distanceM ?? 0) / 1000;
+    if (!target?.latest) return null;
+    const uses = needs(km);
+    const arrive = battery - uses;
+    const chargeTo = Math.min(100, Math.ceil(uses + reserve));
+    const missing = Math.max(0, reserve - arrive);
+    const minutes = Math.ceil(((missing / 100) * capacity) / 0.9);
+    return {
+      km,
+      uses,
+      arrive,
+      text:
+        arrive >= reserve
+          ? 'Covered with the current charge'
+          : `Charge to ${chargeTo}% before leaving, or stop for ${minutes} min`
+    };
+  });
+
+  const warnings = $derived.by(() => {
+    if (!vehicle) return [];
+    const out: { title: string; body: string; when: string; tone: string }[] = [];
+    const worst = cards.find((c) => c.status === 'CHARGE');
+    if (worst) {
+      const route = routes.find((r) => r.id === worst.id);
+      const km = (route?.latest?.distanceM ?? 0) / 1000;
+      out.push({
+        title: `Charge before ${worst.name}`,
+        body: `${formatNumber(vehicle.rangeKm)} km of range covers ${formatNumber(vehicle.rangeKm / Math.max(1, typical || km), 1)} of your typical ${formatNumber(typical || km)} km days. Plug in so ${worst.name} ends above 20%.`,
+        when: `Route rule · ${worst.when}`,
+        tone: 'accent'
+      });
+    }
+    const ageH = (Date.now() - Date.parse(vehicle.capturedAt)) / 3_600_000;
+    if (ageH >= 1) {
+      out.push({
+        title: `Data is ${formatNumber(ageH)} h old`,
+        body: 'The exporter has not reported recently. Battery and position may not reflect the car.',
+        when: 'aximote · last capture',
+        tone: 'slate'
+      });
+    }
+    if (!vehicle.exporterUp) {
+      out.push({
+        title: 'Exporter is down',
+        body: 'aximote stopped reporting, so every figure on this page is the last known value.',
+        when: 'aximote · exporter',
+        tone: 'slate'
+      });
+    }
+    if (out.length === 0) {
+      out.push({
+        title: 'Nothing to act on',
+        body: 'Every saved route is covered by the current charge and the data is fresh.',
+        when: 'Checked just now',
+        tone: 'muted'
+      });
+    }
+    return out;
+  });
 
   const columns = [
     { key: 'when', label: 'Started' },
@@ -35,95 +179,222 @@
     return (Date.parse(trip.endedAt) - Date.parse(trip.startedAt)) / 1000;
   }
 
-  function mapLink(lat: number, lon: number): string {
-    return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`;
-  }
-
   $effect(() => {
-    void store.refresh();
+    untrack(() => {
+      void store.refresh();
+      void routeList.refresh();
+    });
     const timer = setInterval(() => void store.vehicles.refresh(), CAR_REFRESH_MS);
     return () => {
       clearInterval(timer);
       store.stop();
+      routeList.stop();
     };
   });
 </script>
 
 <div class="view">
-  <PageHeader {index} eyebrow="Polestar · aximote" title="The" accent="car">
-    {#snippet aside()}
-      {#if vehicle}
-        <span>updated {formatAgo(vehicle.capturedAt)}</span>
-        <StatusDot status={vehicle.exporterUp ? 'ok' : 'down'} label={vehicle.exporterUp ? 'live' : 'stale'} />
-      {/if}
-    {/snippet}
-  </PageHeader>
-
   <LoadState state={store.vehicles} what="the car" onretry={() => store.refresh()}>
     {#if !vehicle}
-      <Panel>
+      <section class="glass state">
         <EmptyState label="No vehicles" title="No car is reporting" message="The aximote exporter has no vehicles yet." />
-      </Panel>
+      </section>
     {:else}
+      <header class="header">
+        <div>
+          <div class="k">{String(index).padStart(2, '0')} / {vehicle.make} {vehicle.model} · via aximote</div>
+          <h1 class="serif">{phase}, <i>{mood}</i></h1>
+        </div>
+        <span class="mono meta">updated {formatAgo(vehicle.capturedAt)} · exporter {vehicle.exporterUp ? 'live' : 'down'}</span>
+      </header>
+
       {#if (store.vehicles.data?.length ?? 0) > 1}
         <div class="pick">
           {#each store.vehicles.data ?? [] as v (v.vehicleId)}
-            <Button
-              size="sm"
-              variant={v.vehicleId === vehicle.vehicleId ? 'primary' : 'ghost'}
+            <button
+              type="button"
+              class={['chip', { on: v.vehicleId === vehicle.vehicleId }]}
               onclick={() => store.select(v.vehicleId)}
             >
               {v.name || v.model}
-            </Button>
+            </button>
           {/each}
         </div>
       {/if}
 
-      <div class="top">
-        <Panel class="battery">
-          <Eyebrow>{vehicle.make} {vehicle.model}</Eyebrow>
-          <div class="charge">
-            <span class="percent">{formatNumber(vehicle.batteryPercent)}<small>%</small></span>
-            <div class="badges">
-              {#if vehicle.charging}<Badge tone="accent">Charging</Badge>{/if}
-              {#if vehicle.onTrip}<Badge tone="ink">On a trip</Badge>{/if}
-              {#if !vehicle.charging && !vehicle.onTrip}<Badge>Parked</Badge>{/if}
+      <section class="vehicle" aria-label="Vehicle">
+        <div class="col">
+          <div class="glass card">
+            <div class="between">
+              <span class="k">Now</span>
+              <span class="mono pill">ignition {vehicle.ignitionOn ? 'on' : 'off'}</span>
+            </div>
+            <span class="headline">{vehicle.onTrip ? 'On a trip' : vehicle.charging ? 'Charging' : 'Not on a trip'}</span>
+            <div class="facts">
+              <div><div class="k">Speed</div><div class="mono fact">{formatNumber(vehicle.speedKmh)} km/h</div></div>
+              <div><div class="k">Outside</div><div class="mono fact">{formatNumber(vehicle.outsideTemperatureC)}°C</div></div>
+              <div><div class="k">Odometer</div><div class="mono fact">{formatNumber(vehicle.odometerKm)}</div></div>
             </div>
           </div>
-          <div class="bar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow={vehicle.batteryPercent} aria-label="Battery">
-            <span style:width={`${Math.min(100, Math.max(0, vehicle.batteryPercent))}%`}></span>
+          <div class="glass card grow">
+            <div class="between">
+              <span class="k">Driving · last {DAYS} days</span>
+              <span class="mono small muted">km / day</span>
+            </div>
+            <div class="bars" aria-hidden="true">
+              {#each daily as d, i (i)}
+                <span style:height={`${Math.max(3, Math.round((d / peak) * 100))}%`}></span>
+              {/each}
+            </div>
+            <div class="sums">
+              <span class="mono">{formatNumber(typical)} km <span class="muted">typical day</span></span>
+              <span class="mono">{formatNumber(tripsPage?.totalDistanceKm)} km <span class="muted">total</span></span>
+            </div>
           </div>
-          <div class="stats">
-            <Stat label="Range" value={formatNumber(vehicle.rangeKm)} unit="km" />
-            <Stat label="Odometer" value={formatNumber(vehicle.odometerKm)} unit="km" />
-            <Stat label="Outside" value={formatNumber(vehicle.outsideTemperatureC, 1)} unit="°C" />
-            <Stat label="Speed" value={formatNumber(vehicle.speedKmh)} unit="km/h" />
-          </div>
-        </Panel>
+        </div>
 
-        <Panel>
-          <Eyebrow>Battery · last {CAR_HISTORY_HOURS} h</Eyebrow>
-          {#if battery.length > 1}
-            <Sparkline values={battery} min={0} max={100} label="Battery percent over the last day" />
+        <div class="render">
+          {#if photoOk}
+            <img
+              class="photo"
+              src={photoUrl}
+              alt={`${vehicle.make} ${vehicle.model}, side view`}
+              onerror={() => (photoOk = false)}
+            />
           {:else}
-            <p class="muted">No history yet.</p>
+          <svg viewBox="0 0 760 260" role="img" aria-label={`${vehicle.make} ${vehicle.model}, side view`}>
+            <g fill="none" stroke="#101014" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+              <path d="M70 188 L70 150 Q72 128 112 120 L232 98 Q290 52 380 50 L494 52 Q566 56 610 100 L664 118 Q694 128 696 156 L696 188 Z" fill="rgba(250,249,247,.7)"></path>
+              <path d="M256 100 Q300 66 384 64 L488 66 Q540 70 574 100 Z" fill="rgba(45,129,255,.1)"></path>
+              <path d="M392 64 L392 100"></path>
+              <path d="M70 160 L696 160" stroke="rgba(16,16,20,.25)"></path>
+            </g>
+            <g fill="#faf9f7" stroke="#101014" stroke-width="2">
+              <circle cx="184" cy="190" r="44"></circle>
+              <circle cx="184" cy="190" r="22" fill="rgba(16,16,20,.12)"></circle>
+              <circle cx="582" cy="190" r="44"></circle>
+              <circle cx="582" cy="190" r="22" fill="rgba(16,16,20,.12)"></circle>
+            </g>
+          </svg>
           {/if}
-          <div class="where">
-            <span class="label">Last seen</span>
-            <a href={mapLink(vehicle.latitude, vehicle.longitude)} target="_blank" rel="noreferrer">
-              {formatNumber(vehicle.latitude, 4)}, {formatNumber(vehicle.longitude, 4)}
-            </a>
+          <span class="mono caption">{vehicle.make} {vehicle.model}{vehicle.name && vehicle.name !== vehicle.model ? ` · ${vehicle.name}` : ''}</span>
+        </div>
+
+        <div class="col">
+          <div class="glass card battery">
+            <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#4a4a52" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="7" width="18" height="10"></rect>
+              <path d="M22 11v2"></path>
+              <rect x="4" y="9" width={Math.max(0.5, (Math.min(100, battery) / 100) * 14)} height="6" fill="#4a4a52"></rect>
+            </svg>
+            <div>
+              <div class="k">Battery</div>
+              <div class="mono pct">{formatNumber(battery)}%</div>
+              <div class="mono small ink74">{formatNumber((battery / 100) * capacity, 1)} of {formatNumber(capacity, 1)} kWh</div>
+            </div>
           </div>
-        </Panel>
+          <div class="glass card gauge">
+            <div class="k self">Range</div>
+            <svg width="200" height="112" viewBox="0 0 200 112" role="img" aria-label={`Range ${formatNumber(vehicle.rangeKm)} kilometres`}>
+              <path d="M16 100 A84 84 0 0 1 184 100" fill="none" stroke="rgba(16,16,20,0.162)" stroke-width="12" stroke-linecap="round"></path>
+              <path d="M16 100 A84 84 0 0 1 184 100" fill="none" stroke="#1659c4" stroke-width="12" stroke-dasharray={`${Math.min(1, vehicle.rangeKm / RANGE_FULL_KM) * ARC} ${ARC}`}></path>
+              <text x="100" y="92" text-anchor="middle" fill="#101014" font-family="Geist Mono, monospace" font-size="34" font-weight="600">{formatNumber(vehicle.rangeKm)}</text>
+            </svg>
+            <span class="mono small ink74">km estimated</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="routes" aria-labelledby="routes-h">
+        <div class="between base">
+          <h2 id="routes-h" class="serif">Routes</h2>
+          <button type="button" class="link" onclick={() => navigate?.('routes')}>+ New repeating route</button>
+        </div>
+        <div class="cards">
+          {#each cards as c (c.id)}
+            <button type="button" class={['glass', 'route', { charge: c.status === 'CHARGE' }]} onclick={() => navigate?.('routes')}>
+              <span class="between">
+                <span class="rname">{c.name}</span>
+                <span class={['mono', 'small', 's-' + c.status.toLowerCase()]}>{c.status}</span>
+              </span>
+              <span class="mono small muted">{c.when}</span>
+              <span class="need">{c.need}</span>
+            </button>
+          {/each}
+          <button type="button" class="glass route" onclick={() => navigate?.('routes')}>
+            <span class="between"><span class="rname">Add a place</span><span class="mono small muted">+</span></span>
+            <span class="mono small muted">Gym, parents, airport…</span>
+            <span class="need">Save it once, get warnings</span>
+          </button>
+        </div>
+      </section>
+
+      <div class="duo">
+        <section class="glass plan" aria-labelledby="plan-h">
+          <div class="between">
+            <h2 id="plan-h">Plan a trip</h2>
+            <span class="k">knows you're at {formatNumber(battery)}%</span>
+          </div>
+          <div class="form">
+            <label class="field f1"><span>From</span><input type="text" bind:value={from} /></label>
+            <label class="field f1">
+              <span>To</span>
+              <input type="text" list="saved-places" placeholder="Search a place" bind:value={to} />
+              <datalist id="saved-places">
+                {#each routes as r (r.id)}<option value={r.destination.label}></option>{/each}
+              </datalist>
+            </label>
+            <label class="field f2"><span>Leave</span><input type="text" placeholder="Mon 08:10" bind:value={leave} /></label>
+            <label class="field f2">
+              <span>Arrive with at least</span>
+              <select bind:value={reserve}>
+                <option value={20}>20%</option>
+                <option value={10}>10%</option>
+                <option value={30}>30%</option>
+              </select>
+            </label>
+          </div>
+          <div class="map">
+            <svg viewBox="0 0 600 210" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M0 150 C120 140 160 60 260 70 S420 170 600 120" fill="none" stroke="rgba(16,16,20,0.108)" stroke-width="14"></path>
+              <path d="M0 60 C140 90 300 30 600 50" fill="none" stroke="rgba(16,16,20,0.09)" stroke-width="10"></path>
+              <path d="M70 160 C150 150 190 80 280 86 C360 92 420 150 520 110" fill="none" stroke="#2d81ff" stroke-width="3.5"></path>
+              <circle cx="70" cy="160" r="7" fill="#f2f1ee" stroke="#2d81ff" stroke-width="3"></circle>
+              <circle cx="520" cy="110" r="7" fill="#2d81ff"></circle>
+              <circle cx="300" cy="90" r="9" fill="#f2f1ee" stroke="#4a4a52" stroke-width="3"></circle>
+            </svg>
+            <span class="glass mono stop">{plan && plan.arrive < reserve ? 'charge stop · needed' : 'no charge stop'}</span>
+          </div>
+          <div class="results">
+            <div><div class="k">Distance</div><div class="mono big">{plan ? `${formatNumber(plan.km, 1)} km` : '—'}</div></div>
+            <div><div class="k">Uses</div><div class="mono big">{plan ? `${formatNumber(plan.uses)}%` : '—'}</div></div>
+            <div><div class="k">Arrive with</div><div class="mono big accent">{plan ? `${formatNumber(plan.arrive)}%` : '—'}</div></div>
+            <div><div class="k">Plan</div><div class="ptext">{plan ? plan.text : 'Pick one of your saved destinations'}</div></div>
+          </div>
+        </section>
+
+        <section class="glass warn" aria-labelledby="warn-h">
+          <h2 id="warn-h">Early warnings</h2>
+          <ul>
+            {#each warnings as w (w.title)}
+              <li>
+                <span class={['bar', w.tone]}></span>
+                <div class="wbody">
+                  <span class="wtitle">{w.title}</span>
+                  <span class="wtext">{w.body}</span>
+                  <span class="mono small muted">{w.when}</span>
+                </div>
+              </li>
+            {/each}
+          </ul>
+        </section>
       </div>
 
-      <Panel>
-        <div class="trips-head">
-          <Eyebrow>Trips</Eyebrow>
+      <section class="glass trips" aria-labelledby="trips-h">
+        <div class="between">
+          <h2 id="trips-h">Trips</h2>
           {#if tripsPage}
-            <span class="muted">
-              {formatNumber(tripsPage.totalDistanceKm, 1)} km · {formatNumber(tripsPage.totalEnergyKwh, 1)} kWh
-            </span>
+            <span class="mono small muted">{formatNumber(tripsPage.totalDistanceKm, 1)} km · {formatNumber(tripsPage.totalEnergyKwh, 1)} kWh</span>
           {/if}
         </div>
         <Table {columns} rows={tripsPage?.trips ?? []} rowKey={(t) => t.id} caption="Trips">
@@ -140,106 +411,426 @@
         {#if pages > 1}
           <div class="pager">
             <Button size="sm" disabled={store.page <= 1} onclick={() => store.goToPage(store.page - 1)}>Previous</Button>
-            <span class="muted">Page {store.page} of {pages}</span>
+            <span class="small muted">Page {store.page} of {pages}</span>
             <Button size="sm" disabled={store.page >= pages} onclick={() => store.goToPage(store.page + 1)}>Next</Button>
           </div>
         {/if}
-      </Panel>
+      </section>
     {/if}
   </LoadState>
 </div>
 
 <style>
   .view {
-    display: grid;
-    gap: var(--space-gap);
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
     min-width: 0;
   }
 
-  .pick,
-  .badges,
-  .pager {
+  .header,
+  .between {
     display: flex;
+    justify-content: space-between;
+  }
+
+  .header {
     flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .pager {
-    justify-content: flex-end;
-    margin-top: 12px;
-  }
-
-  .top {
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: var(--space-gap);
-  }
-
-  .charge {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    margin: 12px 0;
-  }
-
-  .percent {
-    font-family: var(--font-display);
-    font-size: var(--size-hero);
-    letter-spacing: var(--tracking-display);
-  }
-
-  .percent small {
-    font-size: var(--size-title);
-    color: var(--ink-60);
-  }
-
-  .bar {
-    height: 10px;
-    background: var(--ink-05);
-    border: 1px solid var(--line);
-  }
-
-  .bar span {
-    display: block;
-    height: 100%;
-    background: var(--accent);
-  }
-
-  .stats {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-    margin-top: 16px;
-  }
-
-  .where {
-    display: flex;
-    justify-content: space-between;
+    align-items: flex-end;
     gap: 12px;
-    margin-top: 16px;
-    padding-top: 12px;
-    border-top: 1px solid var(--line-soft);
   }
 
-  .trips-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    margin-bottom: 12px;
+  h1 {
+    margin: 6px 0 0;
+    font-size: 56px;
+    line-height: 1;
   }
 
-  .label {
-    font-family: var(--font-mono);
-    font-size: var(--size-label);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
+  h1 :global(i) {
+    color: var(--accent-ink);
+  }
+
+  h2 {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+
+  .meta {
+    font-size: 12px;
     color: var(--ink-60);
+  }
+
+  .small {
+    font-size: 11px;
   }
 
   .muted {
     color: var(--ink-60);
-    font-size: var(--size-small);
+  }
+
+  .ink74 {
+    color: var(--ink-74);
+  }
+
+  .pick {
+    display: flex;
+    gap: 6px;
+  }
+
+  .state {
+    padding: 20px;
+  }
+
+  .vehicle {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    align-items: stretch;
+  }
+
+  .col {
+    flex: 1 1 260px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 0;
+  }
+
+  .card {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .grow {
+    flex: 1 1 auto;
+  }
+
+  .pill {
+    font-size: 11px;
+    padding: 3px 8px;
+    background: rgba(45, 129, 255, 0.14);
+    color: var(--accent-ink);
+  }
+
+  .headline {
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .facts {
+    display: flex;
+    gap: 16px;
+  }
+
+  .fact {
+    font-size: 18px;
+    margin-top: 4px;
+  }
+
+  .bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+    height: 70px;
+  }
+
+  .bars span {
+    flex: 1 1 0;
+    background: rgba(16, 16, 20, 0.55);
+  }
+
+  .sums {
+    display: flex;
+    gap: 18px;
+    font-size: 13px;
+  }
+
+  .render {
+    flex: 2 1 440px;
+    position: relative;
+    min-height: 380px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: radial-gradient(60% 50% at 50% 62%, rgba(45, 129, 255, 0.1), rgba(242, 241, 238, 0) 72%);
+  }
+
+  .photo {
+    width: 100%;
+    max-width: 820px;
+    height: auto;
+    mix-blend-mode: multiply;
+    filter: drop-shadow(0 30px 30px rgba(16, 16, 20, 0.22));
+  }
+
+  .render svg {
+    width: 100%;
+    max-width: 760px;
+    height: auto;
+    filter: drop-shadow(0 30px 30px rgba(16, 16, 20, 0.2));
+  }
+
+  .caption {
+    position: absolute;
+    left: 18px;
+    bottom: 16px;
+    font-size: 11px;
+    color: var(--ink-60);
+  }
+
+  .battery {
+    flex-direction: row;
+    gap: 16px;
+    align-items: center;
+    background: linear-gradient(160deg, rgba(16, 16, 20, 0.16), rgba(16, 16, 20, 0.072));
+  }
+
+  .pct {
+    font-size: 30px;
+    font-weight: 600;
+    margin-top: 2px;
+  }
+
+  .gauge {
+    align-items: center;
+    gap: 4px;
+    background: linear-gradient(160deg, rgba(22, 89, 196, 0.15), rgba(16, 16, 20, 0.072));
+  }
+
+  .self {
+    align-self: flex-start;
+  }
+
+  .routes {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .base {
+    align-items: baseline;
+  }
+
+  .routes h2 {
+    font-family: var(--font-display);
+    font-size: 30px;
+    font-weight: 400;
+    letter-spacing: -0.03em;
+  }
+
+  .link {
+    border: 0;
+    background: none;
+    padding: 0;
+    font: inherit;
+    font-size: 14px;
+    color: var(--accent-ink);
+    cursor: pointer;
+  }
+
+  .cards {
+    display: flex;
+    gap: 14px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .route {
+    flex: 0 0 260px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    color: var(--ink);
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+    border-color: rgba(16, 16, 20, 0.162);
+  }
+
+  .route.charge {
+    border-color: rgba(22, 89, 196, 0.35);
+  }
+
+  .rname {
+    font-weight: 600;
+    font-size: 15px;
+  }
+
+  .need {
+    font-size: 13px;
+    color: var(--ink-74);
+  }
+
+  .s-charge {
+    color: var(--accent-ink);
+  }
+
+  .s-ok {
+    color: var(--graphite);
+  }
+
+  .s-plan {
+    color: var(--slate);
+  }
+
+  .duo {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+  }
+
+  .plan {
+    flex: 3 1 520px;
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-60);
+  }
+
+  .f1 {
+    flex: 1 1 180px;
+  }
+
+  .f2 {
+    flex: 0 1 150px;
+  }
+
+  .field input,
+  .field select {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid rgba(16, 16, 20, 0.18);
+    background: rgba(16, 16, 20, 0.04);
+    color: var(--ink);
+    font: inherit;
+    font-size: 14px;
+  }
+
+  .map {
+    position: relative;
+    height: 210px;
+    overflow: hidden;
+    background: #e9e8e4;
+    border: 1px solid rgba(16, 16, 20, 0.108);
+  }
+
+  .map svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .stop {
+    position: absolute;
+    left: 286px;
+    top: 46px;
+    padding: 6px 10px;
+    font-size: 11px;
+    color: var(--graphite);
+  }
+
+  .results {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 22px;
+  }
+
+  .big {
+    font-size: 20px;
+    margin-top: 4px;
+  }
+
+  .big.accent {
+    color: var(--accent-ink);
+  }
+
+  .ptext {
+    font-size: 15px;
+    margin-top: 6px;
+  }
+
+  .warn {
+    flex: 2 1 340px;
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .warn ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .warn li {
+    display: flex;
+    gap: 12px;
+    padding: 12px;
+    background: rgba(16, 16, 20, 0.04);
+  }
+
+  .bar {
+    flex: 0 0 auto;
+    width: 4px;
+    background: var(--slate);
+  }
+
+  .bar.accent {
+    background: var(--accent-ink);
+  }
+
+  .bar.muted {
+    background: #8a8a94;
+  }
+
+  .wbody {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .wtitle {
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .wtext {
+    font-size: 13px;
+    color: var(--ink-74);
+    line-height: 1.45;
+  }
+
+  .trips {
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
 
   .num {
@@ -247,9 +838,10 @@
     font-family: var(--font-mono);
   }
 
-  @media (max-width: 900px) {
-    .top {
-      grid-template-columns: minmax(0, 1fr);
-    }
+  .pager {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
   }
 </style>

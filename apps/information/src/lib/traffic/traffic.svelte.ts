@@ -2,6 +2,8 @@ import type { ApiError } from '@dashboard/sdk';
 import { attempt, Resource } from '../shared/resource.svelte';
 import type { Place, Route, RouteForm, RouteList, TrafficApi, Trend } from './types';
 
+export const HEAT_WEEKDAYS = [1, 2, 3, 4, 5];
+
 export function parsePlace(label: string, coords: string): Place | null {
   const [lat, lon] = coords.split(',').map((part) => Number(part.trim()));
   if (!label.trim() || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
@@ -18,6 +20,8 @@ export class TrafficStore {
   readonly trend: Resource<Trend>;
   selectedId = $state<string | null>(null);
   weekday = $state<number | null>(new Date().getDay());
+  trends = $state<Record<string, Trend>>({});
+  heat = $state<(Trend | null)[]>([]);
   busy = $state(false);
   error = $state<ApiError | null>(null);
   formError = $state<string | null>(null);
@@ -45,13 +49,35 @@ export class TrafficStore {
   async refresh(): Promise<void> {
     await this.list.refresh();
     if (!this.selectedId && this.routes[0]) this.selectedId = this.routes[0].id;
-    if (this.selectedId) await this.trend.refresh();
+    await Promise.all([this.loadTrends(), this.loadHeat()]);
+  }
+
+  async loadTrends(): Promise<void> {
+    const signal = new AbortController().signal;
+    const entries = await Promise.all(
+      this.routes.map(async (route) => {
+        const trend = await attempt(() => this.#api.trend(route.id, this.weekday, signal), () => {});
+        return [route.id, trend] as const;
+      })
+    );
+    this.trends = Object.fromEntries(entries.filter((e): e is [string, Trend] => e[1] !== null));
+  }
+
+  async loadHeat(): Promise<void> {
+    const id = this.selectedId;
+    if (!id) {
+      this.heat = [];
+      return;
+    }
+    const signal = new AbortController().signal;
+    this.heat = await Promise.all(
+      HEAT_WEEKDAYS.map((day) => attempt(() => this.#api.trend(id, day, signal), () => {}))
+    );
   }
 
   async select(id: string): Promise<void> {
     this.selectedId = id;
-    this.trend.data = null;
-    await this.trend.refresh();
+    await this.loadHeat();
   }
 
   async setWeekday(day: number | null): Promise<void> {

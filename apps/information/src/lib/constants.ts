@@ -61,3 +61,5 @@ export const ZONE_CHOICES: Zone[] = [
   { id: 'America/Los_Angeles', label: 'Los Angeles' },
   { id: 'UTC', label: 'UTC' }
 ];
+
+export const VEHICLE_PHOTO_PATH = '/vehicle/car.png';
