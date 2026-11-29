@@ -59,12 +59,18 @@ export interface RouteInput {
   active?: boolean;
 }
 
+export interface Plan {
+  durationS: number;
+  typicalS: number;
+  delayS: number;
+  distanceM: number;
+  provider: string;
+}
+
 export interface RouteForm {
   name: string;
-  originLabel: string;
-  originCoords: string;
-  destinationLabel: string;
-  destinationCoords: string;
+  origin: Place | null;
+  destination: Place | null;
 }
 
 export interface TrafficApi {
@@ -74,4 +80,6 @@ export interface TrafficApi {
   remove(id: string): Promise<void>;
   sample(id: string): Promise<RouteSample>;
   trend(id: string, weekday: number | null, signal: AbortSignal): Promise<Trend>;
+  search(q: string, near: Place, signal: AbortSignal): Promise<Place[]>;
+  plan(origin: Place, destination: Place): Promise<Plan>;
 }

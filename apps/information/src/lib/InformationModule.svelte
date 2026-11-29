@@ -33,9 +33,9 @@
     <PageTabs {router} pages={PAGES} />
   {/if}
   {#if router.current === 'weather'}
-    <WeatherView load={forecast} place={home} {index} />
+    <WeatherView load={forecast} carApi={car} place={home} {index} />
   {:else if router.current === 'car'}
-    <CarView api={car} routesApi={traffic} {index} navigate={(id) => router.go(id)} />
+    <CarView api={car} routesApi={traffic} {forecast} {index} navigate={(id) => router.go(id)} />
   {:else if router.current === 'routes'}
     <RoutesView api={traffic} carApi={car} {index} />
   {:else if router.current === 'bulletin'}

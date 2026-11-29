@@ -4,15 +4,19 @@ import type { Place, Route, RouteForm, RouteList, TrafficApi, Trend } from './ty
 
 export const HEAT_WEEKDAYS = [1, 2, 3, 4, 5];
 
-export function parsePlace(label: string, coords: string): Place | null {
-  const [lat, lon] = coords.split(',').map((part) => Number(part.trim()));
-  if (!label.trim() || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-  if (Math.abs(lat ?? 0) > 90 || Math.abs(lon ?? 0) > 180) return null;
-  return { label: label.trim(), latitude: lat ?? 0, longitude: lon ?? 0 };
+const COORDS = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/;
+
+export function parseCoords(text: string): Place | null {
+  const m = COORDS.exec(text);
+  if (!m) return null;
+  const lat = Number(m[1]);
+  const lon = Number(m[2]);
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  return { label: text.trim(), latitude: lat, longitude: lon };
 }
 
 export function emptyForm(): RouteForm {
-  return { name: '', originLabel: '', originCoords: '', destinationLabel: '', destinationCoords: '' };
+  return { name: '', origin: null, destination: null };
 }
 
 export class TrafficStore {
@@ -86,10 +90,9 @@ export class TrafficStore {
   }
 
   async create(form: RouteForm): Promise<boolean> {
-    const origin = parsePlace(form.originLabel, form.originCoords);
-    const destination = parsePlace(form.destinationLabel, form.destinationCoords);
+    const { origin, destination } = form;
     if (!form.name.trim() || !origin || !destination) {
-      this.formError = 'Give the route a name and both places as "label" plus "lat, lon".';
+      this.formError = 'Give the route a name and pick both places from the suggestions.';
       return false;
     }
     this.formError = null;

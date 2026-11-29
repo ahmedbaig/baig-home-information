@@ -1,15 +1,19 @@
 <script lang="ts">
   import { describe, sky } from './codes';
+  import { COLD_LOW_C } from '../constants';
+  import type { Vehicle } from '../car/types';
   import { clock, direction, round } from './format';
+  import HourlyStrip from './HourlyStrip.svelte';
   import type { Forecast, Place } from './types';
   import WeatherIcon from './WeatherIcon.svelte';
 
   interface Props {
     forecast: Forecast;
     place: Place;
+    vehicle?: Vehicle | null;
   }
 
-  let { forecast, place }: Props = $props();
+  let { forecast, place, vehicle = null }: Props = $props();
 
   const now = $derived(forecast.current);
   const today = $derived({
@@ -20,6 +24,11 @@
   });
   const tomorrowLow = $derived(forecast.daily.temperature_2m_min[1] ?? now.temperature_2m);
   const rangeLoss = $derived(Math.max(0, Math.round((20 - tomorrowLow) * 1.2)));
+  const hourly = $derived(forecast.hourly);
+  const air = $derived(forecast.airQuality);
+  const airLabel = (aqi: number) =>
+    aqi <= 50 ? 'good' : aqi <= 100 ? 'moderate' : aqi <= 150 ? 'sensitive' : 'poor';
+  const carRange = $derived(vehicle ? Math.round(vehicle.rangeKm * (1 - rangeLoss / 100)) : 0);
 </script>
 
 <section class="glass now" aria-labelledby="now-h">
@@ -49,6 +58,12 @@
       <span class="k">UV</span>
       <span class="mono val">{now.uv_index.toFixed(1)}</span>
     </div>
+    {#if air}
+      <div class="tile">
+        <span class="k">Air</span>
+        <span class="mono val">AQI {round(air.us_aqi)} · {airLabel(air.us_aqi)}</span>
+      </div>
+    {/if}
     <div class="tile">
       <span class="k">Sun</span>
       <span class="mono val">
@@ -56,17 +71,18 @@
       </span>
     </div>
   </div>
-  <div class="note">
-    <span>
-      {#if rangeLoss > 0}
-        Car: tomorrow's low of {round(tomorrowLow)}° trims range by about {rangeLoss}%. Commute
-        still covered after tonight's charge.
-      {:else}
-        Car: tomorrow's low of {round(tomorrowLow)}° leaves range unaffected. Commute still covered
-        after tonight's charge.
-      {/if}
-    </span>
-  </div>
+  {#if hourly && hourly.time.length > 1}
+    <HourlyStrip time={hourly.time} temps={hourly.temperature_2m} rain={hourly.precipitation_probability} />
+  {/if}
+  {#if vehicle}
+    <div class="note">
+      <span>
+        Car: tomorrow's low of {round(tomorrowLow)}°
+        {#if tomorrowLow <= COLD_LOW_C}is cold, so expect range to drop by about {rangeLoss}%{:else if rangeLoss > 0}trims range by about {rangeLoss}%{:else}leaves range unaffected{/if}.
+        {round(vehicle.batteryPercent)}% charge is about {carRange} km{vehicle.charging ? ' and still charging' : ''}.
+      </span>
+    </div>
+  {/if}
 </section>
 
 <style>

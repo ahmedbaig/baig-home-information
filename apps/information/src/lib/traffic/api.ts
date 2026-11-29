@@ -1,6 +1,6 @@
 import type { ApiClient } from '@dashboard/sdk';
-import { ROUTES_PATH } from '../constants';
-import type { Route, RouteList, RouteSample, TrafficApi, Trend } from './types';
+import { PLACES_PATH, PLAN_PATH, ROUTES_PATH } from '../constants';
+import type { Place, Plan, Route, RouteList, RouteSample, TrafficApi, Trend } from './types';
 
 export function trafficApi(client: ApiClient): TrafficApi {
   const one = (id: string) => `${ROUTES_PATH}/${encodeURIComponent(id)}`;
@@ -23,6 +23,16 @@ export function trafficApi(client: ApiClient): TrafficApi {
     async sample(id) {
       const res = await client.post<{ sample: RouteSample }>(`${one(id)}/sample`, {});
       return res.sample;
+    },
+    async search(q, near, signal) {
+      const res = await client.get<{ places?: Place[] }>(PLACES_PATH, {
+        query: { q, lat: near.latitude, lon: near.longitude, limit: 6 },
+        signal
+      });
+      return res.places ?? [];
+    },
+    async plan(origin, destination) {
+      return client.post<Plan>(PLAN_PATH, { origin, destination });
     },
     async trend(id, weekday, signal) {
       const query = weekday === null ? { allDays: true } : { weekday };

@@ -74,4 +74,5 @@ export interface CarApi {
   vehicles(signal: AbortSignal): Promise<Vehicle[]>;
   history(id: string, from: string, to: string, signal: AbortSignal): Promise<HistoryPoint[]>;
   trips(id: string, page: number, signal: AbortSignal): Promise<TripsPage>;
+  tripsSince(id: string, from: string, signal: AbortSignal): Promise<TripsPage>;
 }

@@ -26,6 +26,18 @@ export interface Forecast {
     sunrise: string[];
     sunset: string[];
   };
+  hourly?: {
+    time: string[];
+    temperature_2m: number[];
+    weather_code: number[];
+    precipitation_probability: number[];
+  };
+  airQuality?: {
+    us_aqi: number;
+    pm2_5: number;
+    pm10: number;
+    ozone: number;
+  };
 }
 
 export interface Place {

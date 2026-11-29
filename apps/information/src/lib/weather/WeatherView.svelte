@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Button, EmptyState } from '@dashboard/ui';
   import { untrack } from 'svelte';
+  import type { CarApi, Vehicle } from '../car/types';
   import { Clock } from './clock.svelte';
   import { ForecastStore } from './forecast.svelte';
   import ForecastStrip from './ForecastStrip.svelte';
@@ -14,24 +15,42 @@
 
   interface Props {
     load: ForecastLoader;
+    carApi?: CarApi;
     place: Place;
     index?: number;
     refreshMs?: number;
   }
 
-  let { load, place, index = 2, refreshMs = FORECAST_REFRESH_MS }: Props = $props();
+  let { load, carApi, place, index = 2, refreshMs = FORECAST_REFRESH_MS }: Props = $props();
 
   const store = new ForecastStore(
     untrack(() => load),
     untrack(() => place)
   );
   const clock = new Clock();
+  let vehicle = $state<Vehicle | null>(null);
   const zones = new Zones();
 
   const forecast = $derived(store.data);
   const home = $derived(forecast?.timezone ?? HOME_TIMEZONE);
 
   $effect(() => clock.start());
+
+  $effect(() => {
+    const controller = new AbortController();
+    const api = untrack(() => carApi);
+    const pull = () =>
+      api?.vehicles(controller.signal).then(
+        (list) => (vehicle = list[0] ?? null),
+        () => {}
+      );
+    void pull();
+    const timer = setInterval(() => void pull(), refreshMs);
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
+  });
 
   $effect(() => {
     void store.refresh();
@@ -46,7 +65,7 @@
 <div class="view">
   <header class="header">
     <div>
-      <div class="k">{String(index).padStart(2, '0')} / {place.name} · Open-Meteo</div>
+      <div class="k">{String(index).padStart(2, '0')} / {place.name} · Open-Meteo · RainViewer</div>
       <h1 class="serif">Sky &amp; <i>time</i></h1>
     </div>
     {#if forecast}
@@ -56,8 +75,8 @@
 
   {#if forecast}
     <div class="top">
-      <NowCard {forecast} {place} />
-      <RadarPanel />
+      <NowCard {forecast} {place} {vehicle} />
+      <RadarPanel {place} />
     </div>
     <ForecastStrip days={days(forecast)} />
   {:else if store.status === 'error'}

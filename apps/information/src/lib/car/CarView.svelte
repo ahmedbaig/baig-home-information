@@ -4,10 +4,18 @@
   import {
     CAR_REFRESH_MS,
     CAR_TRIPS_PAGE_SIZE,
+    CAR_WINDOW_DAYS,
+    CHARGE_KW,
+    COLD_LOW_C,
+    DEFAULT_KWH_PER_KM,
     HOME_TIMEZONE,
-    LOCALE,
-    VEHICLE_PHOTO_PATH
+    VEHICLE_PHOTO_PATH,
+    home
   } from '../constants';
+  import type { Forecast, ForecastLoader } from '../weather/types';
+  import PlaceInput from '../traffic/PlaceInput.svelte';
+  import type { Place, Plan } from '../traffic/types';
+  import { attempt } from '../shared/resource.svelte';
   import { formatAgo, formatDateTime, formatDuration, formatNumber } from '../shared/format';
   import LoadState from '../shared/LoadState.svelte';
   import { Resource } from '../shared/resource.svelte';
@@ -18,17 +26,18 @@
   interface Props {
     api: CarApi;
     routesApi: TrafficApi;
+    forecast?: ForecastLoader;
     index: number;
     navigate?: (page: string) => void;
   }
 
-  let { api, routesApi, index, navigate }: Props = $props();
+  let { api, routesApi, forecast, index, navigate }: Props = $props();
 
   const photoUrl = new URL(VEHICLE_PHOTO_PATH, import.meta.url).href;
   let photoOk = $state(true);
 
-  const DAYS = 15;
-  const DEFAULT_KWH_PER_KM = 0.18;
+  const DAYS = CAR_WINDOW_DAYS;
+  const MIN_RESERVE = 20;
   const RANGE_FULL_KM = 500;
   const ARC = 263.9;
 
@@ -37,7 +46,12 @@
   const vehicle = $derived(store.vehicle);
   const tripsPage = $derived(store.trips.data);
   const pages = $derived(Math.max(1, Math.ceil((tripsPage?.total ?? 0) / CAR_TRIPS_PAGE_SIZE)));
+  const weather = new Resource<Forecast>((signal) =>
+    forecast ? untrack(() => forecast)(home, signal) : Promise.reject(new Error('no forecast'))
+  );
   const routes = $derived(routeList.data?.routes ?? []);
+  const recent = $derived(store.recent.data);
+  const nearHome: Place = { label: home.name, latitude: home.latitude, longitude: home.longitude };
 
   const battery = $derived(vehicle?.batteryPercent ?? 0);
   const capacity = $derived(vehicle?.batteryCapacityKwh ?? 0);
@@ -47,16 +61,15 @@
   const mood = $derived(battery < 25 ? 'running low' : battery < 60 ? 'half full' : 'well charged');
 
   const perKm = $derived.by(() => {
-    const trips = tripsPage?.trips ?? [];
-    const km = trips.reduce((sum, t) => sum + t.distanceKm, 0);
-    const kwh = trips.reduce((sum, t) => sum + t.energyKwh, 0);
+    const km = recent?.totalDistanceKm ?? 0;
+    const kwh = recent?.totalEnergyKwh ?? 0;
     return km > 0 && kwh > 0 ? kwh / km : DEFAULT_KWH_PER_KM;
   });
 
   const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: HOME_TIMEZONE });
   const daily = $derived.by(() => {
     const totals = new Map<string, number>();
-    for (const t of tripsPage?.trips ?? []) {
+    for (const t of recent?.trips ?? []) {
       const key = dayKey.format(new Date(t.startedAt));
       totals.set(key, (totals.get(key) ?? 0) + t.distanceKm);
     }
@@ -79,7 +92,7 @@
     routes.map((route) => {
       const km = (route.latest?.distanceM ?? 0) / 1000;
       const need = needs(km);
-      const status = !route.latest ? 'PLAN' : battery - need < 20 ? 'CHARGE' : 'OK';
+      const status = !route.latest ? 'PLAN' : battery - need < MIN_RESERVE ? 'CHARGE' : 'OK';
       return {
         id: route.id,
         name: route.name,
@@ -92,31 +105,34 @@
     })
   );
 
-  let from = $state('Home');
-  let to = $state('');
-  let leave = $state('');
-  let reserve = $state(20);
+  let origin = $state<Place | null>(null);
+  let destination = $state<Place | null>(null);
+  let reserve = $state(MIN_RESERVE);
+  let planning = $state(false);
+  let planError = $state<string | null>(null);
+  let planned = $state<Plan | null>(null);
 
-  const target = $derived(
-    routes.find(
-      (r) =>
-        to.trim() !== '' &&
-        (r.name.toLowerCase() === to.trim().toLowerCase() ||
-          r.destination.label.toLowerCase() === to.trim().toLowerCase())
-    )
+  const here = $derived<Place | null>(
+    vehicle && (vehicle.latitude || vehicle.longitude)
+      ? { label: `${vehicle.name || vehicle.model} location`, latitude: vehicle.latitude, longitude: vehicle.longitude }
+      : null
   );
+  const from = $derived(origin ?? here);
+
   const plan = $derived.by(() => {
-    const km = (target?.latest?.distanceM ?? 0) / 1000;
-    if (!target?.latest) return null;
+    if (!planned) return null;
+    const km = planned.distanceM / 1000;
     const uses = needs(km);
     const arrive = battery - uses;
     const chargeTo = Math.min(100, Math.ceil(uses + reserve));
     const missing = Math.max(0, reserve - arrive);
-    const minutes = Math.ceil(((missing / 100) * capacity) / 0.9);
+    const minutes = Math.ceil(((missing / 100) * capacity) / CHARGE_KW);
     return {
       km,
       uses,
       arrive,
+      minutes: Math.round(planned.durationS / 60),
+      delay: Math.round(planned.delayS / 60),
       text:
         arrive >= reserve
           ? 'Covered with the current charge'
@@ -124,17 +140,62 @@
     };
   });
 
+  const sketch = $derived.by(() => {
+    const to = destination;
+    if (!from || !to || !planned) return null;
+    const lonSpan = Math.max(1e-4, Math.abs(to.longitude - from.longitude));
+    const latSpan = Math.max(1e-4, Math.abs(to.latitude - from.latitude));
+    const scale = Math.min(500 / lonSpan, 150 / latSpan);
+    const x = (lon: number) => 300 + (lon - (from.longitude + to.longitude) / 2) * scale;
+    const y = (lat: number) => 105 - (lat - (from.latitude + to.latitude) / 2) * scale;
+    return {
+      x1: x(from.longitude),
+      y1: y(from.latitude),
+      x2: x(to.longitude),
+      y2: y(to.latitude)
+    };
+  });
+
+  async function runPlan(event: SubmitEvent) {
+    event.preventDefault();
+    if (!from || !destination) {
+      planError = 'Pick a destination from the suggestions first.';
+      return;
+    }
+    planning = true;
+    planError = null;
+    const result = await attempt(
+      () => routesApi.plan(from, destination as Place),
+      (error) => (planError = error.message)
+    );
+    planned = result;
+    planning = false;
+  }
+
+  const tomorrowLow = $derived(weather.data?.daily.temperature_2m_min[1]);
+  const firstRoute = $derived(routes.find((r) => r.active && r.latest));
   const warnings = $derived.by(() => {
     if (!vehicle) return [];
     const out: { title: string; body: string; when: string; tone: string }[] = [];
-    const worst = cards.find((c) => c.status === 'CHARGE');
-    if (worst) {
-      const route = routes.find((r) => r.id === worst.id);
-      const km = (route?.latest?.distanceM ?? 0) / 1000;
+    if (firstRoute?.latest) {
+      const km = firstRoute.latest.distanceM / 1000;
+      const need = needs(km);
+      const left = battery - need;
+      if (left < MIN_RESERVE) {
+        out.push({
+          title: `Charge before ${firstRoute.name}`,
+          body: `${formatNumber(km, 1)} km in ${formatDuration(firstRoute.latest.durationS)} needs about ${formatNumber(need)}% at ${formatNumber(perKm * 100, 1)} kWh/100 km. You would arrive with ${formatNumber(left)}%, so plug in to stay above ${MIN_RESERVE}%.`,
+          when: `Tomorrow's first route · ${firstRoute.latest.provider} travel time`,
+          tone: 'accent'
+        });
+      }
+    }
+    if (tomorrowLow !== undefined && tomorrowLow <= COLD_LOW_C) {
+      const loss = Math.round((20 - tomorrowLow) * 1.2);
       out.push({
-        title: `Charge before ${worst.name}`,
-        body: `${formatNumber(vehicle.rangeKm)} km of range covers ${formatNumber(vehicle.rangeKm / Math.max(1, typical || km), 1)} of your typical ${formatNumber(typical || km)} km days. Plug in so ${worst.name} ends above 20%.`,
-        when: `Route rule · ${worst.when}`,
+        title: 'Cold morning ahead',
+        body: `Tomorrow's low is ${formatNumber(tomorrowLow)}°C. Expect about ${loss}% less range, roughly ${formatNumber(vehicle.rangeKm * (1 - loss / 100))} km from ${formatNumber(battery)}%.`,
+        when: 'Open-Meteo · tomorrow',
         tone: 'accent'
       });
     }
@@ -158,7 +219,9 @@
     if (out.length === 0) {
       out.push({
         title: 'Nothing to act on',
-        body: 'Every saved route is covered by the current charge and the data is fresh.',
+        body: firstRoute?.latest
+          ? `${firstRoute.name} tomorrow is covered at ${formatNumber(battery)}% and the data is fresh.`
+          : 'The data is fresh. Save a route to get charge warnings for it.',
         when: 'Checked just now',
         tone: 'muted'
       });
@@ -183,12 +246,14 @@
     untrack(() => {
       void store.refresh();
       void routeList.refresh();
+      if (forecast) void weather.refresh();
     });
     const timer = setInterval(() => void store.vehicles.refresh(), CAR_REFRESH_MS);
     return () => {
       clearInterval(timer);
       store.stop();
       routeList.stop();
+      weather.stop();
     };
   });
 </script>
@@ -335,16 +400,10 @@
             <h2 id="plan-h">Plan a trip</h2>
             <span class="k">knows you're at {formatNumber(battery)}%</span>
           </div>
-          <div class="form">
-            <label class="field f1"><span>From</span><input type="text" bind:value={from} /></label>
-            <label class="field f1">
-              <span>To</span>
-              <input type="text" list="saved-places" placeholder="Search a place" bind:value={to} />
-              <datalist id="saved-places">
-                {#each routes as r (r.id)}<option value={r.destination.label}></option>{/each}
-              </datalist>
-            </label>
-            <label class="field f2"><span>Leave</span><input type="text" placeholder="Mon 08:10" bind:value={leave} /></label>
+          <form class="form" onsubmit={runPlan}>
+            <div class="f1"><PlaceInput api={routesApi} label="From" near={nearHome} bind:value={origin} placeholder={here ? here.label : 'Search a place'} /></div>
+            <div class="f1"><PlaceInput api={routesApi} label="To" near={nearHome} bind:value={destination} /></div>
+            <label class="field f2"><span>Leave</span><input type="text" value="Now · live traffic" disabled /></label>
             <label class="field f2">
               <span>Arrive with at least</span>
               <select bind:value={reserve}>
@@ -353,23 +412,29 @@
                 <option value={30}>30%</option>
               </select>
             </label>
-          </div>
+            <button type="submit" class="btn" disabled={planning}>{planning ? 'Routing…' : 'Plan trip'}</button>
+          </form>
+          {#if planError}<p class="plan-error">{planError}</p>{/if}
           <div class="map">
             <svg viewBox="0 0 600 210" preserveAspectRatio="none" aria-hidden="true">
               <path d="M0 150 C120 140 160 60 260 70 S420 170 600 120" fill="none" stroke="rgba(16,16,20,0.108)" stroke-width="14"></path>
               <path d="M0 60 C140 90 300 30 600 50" fill="none" stroke="rgba(16,16,20,0.09)" stroke-width="10"></path>
-              <path d="M70 160 C150 150 190 80 280 86 C360 92 420 150 520 110" fill="none" stroke="#2d81ff" stroke-width="3.5"></path>
-              <circle cx="70" cy="160" r="7" fill="#f2f1ee" stroke="#2d81ff" stroke-width="3"></circle>
-              <circle cx="520" cy="110" r="7" fill="#2d81ff"></circle>
-              <circle cx="300" cy="90" r="9" fill="#f2f1ee" stroke="#4a4a52" stroke-width="3"></circle>
+              {#if sketch}
+                <line x1={sketch.x1} y1={sketch.y1} x2={sketch.x2} y2={sketch.y2} stroke="#2d81ff" stroke-width="3.5" stroke-dasharray="2 0"></line>
+                <circle cx={sketch.x1} cy={sketch.y1} r="7" fill="#f2f1ee" stroke="#2d81ff" stroke-width="3"></circle>
+                <circle cx={sketch.x2} cy={sketch.y2} r="7" fill="#2d81ff"></circle>
+              {:else}
+                <path d="M70 160 C150 150 190 80 280 86 C360 92 420 150 520 110" fill="none" stroke="#2d81ff" stroke-width="3.5" opacity="0.35"></path>
+              {/if}
             </svg>
-            <span class="glass mono stop">{plan && plan.arrive < reserve ? 'charge stop · needed' : 'no charge stop'}</span>
+            <span class="glass mono stop">{plan ? (plan.arrive < reserve ? 'charge stop · needed' : 'no charge stop') : 'pick a destination'}</span>
           </div>
           <div class="results">
             <div><div class="k">Distance</div><div class="mono big">{plan ? `${formatNumber(plan.km, 1)} km` : '—'}</div></div>
+            <div><div class="k">Time</div><div class="mono big">{plan ? `${plan.minutes} min` : '—'}</div></div>
             <div><div class="k">Uses</div><div class="mono big">{plan ? `${formatNumber(plan.uses)}%` : '—'}</div></div>
             <div><div class="k">Arrive with</div><div class="mono big accent">{plan ? `${formatNumber(plan.arrive)}%` : '—'}</div></div>
-            <div><div class="k">Plan</div><div class="ptext">{plan ? plan.text : 'Pick one of your saved destinations'}</div></div>
+            <div><div class="k">Plan</div><div class="ptext">{plan ? plan.text : 'Search a destination and plan the trip'}</div></div>
           </div>
         </section>
 
@@ -659,6 +724,10 @@
   }
 
   .rname {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-weight: 600;
     font-size: 15px;
   }
@@ -687,6 +756,8 @@
   }
 
   .plan {
+    position: relative;
+    z-index: 10;
     flex: 3 1 520px;
     padding: 22px;
     display: flex;
@@ -697,7 +768,31 @@
   .form {
     display: flex;
     flex-wrap: wrap;
+    align-items: flex-end;
     gap: 12px;
+  }
+
+  .btn {
+    min-height: 44px;
+    padding: 0 18px;
+    border: 1px solid var(--ink);
+    background: var(--ink);
+    color: var(--raised);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .plan-error {
+    margin: 0;
+    font-size: 13px;
+    color: var(--danger);
   }
 
   .field {

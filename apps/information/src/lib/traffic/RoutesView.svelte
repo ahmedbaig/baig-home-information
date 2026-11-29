@@ -2,9 +2,10 @@
   import { EmptyState } from '@dashboard/ui';
   import { untrack } from 'svelte';
   import type { CarApi } from '../car/types';
-  import { ROUTES_REFRESH_MS } from '../constants';
+  import { CAR_WINDOW_DAYS, DEFAULT_KWH_PER_KM, MIN_TREND_SAMPLES, ROUTES_REFRESH_MS, home } from '../constants';
   import { formatAgo, formatDuration, formatNumber } from '../shared/format';
   import { Resource } from '../shared/resource.svelte';
+  import PlaceInput from './PlaceInput.svelte';
   import { emptyForm, TrafficStore } from './traffic.svelte';
   import type { SlotTrend, TrafficApi, Trend } from './types';
 
@@ -16,7 +17,7 @@
 
   let { api, carApi, index }: Props = $props();
 
-  const KWH_PER_KM = 0.18;
+  const nearHome = { label: home.name, latitude: home.latitude, longitude: home.longitude };
   const LINE_COLORS = ['#101014', '#2D81FF', '#82828A'];
   const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const HEAT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
@@ -24,9 +25,17 @@
   const HEAT_TO = 570;
 
   const store = new TrafficStore(untrack(() => api));
-  const capacity = new Resource<number>(async (signal) => {
-    const cars = (await untrack(() => carApi)?.vehicles(signal)) ?? [];
-    return cars[0]?.batteryCapacityKwh ?? 0;
+  const capacity = new Resource<{ kwh: number; perKm: number }>(async (signal) => {
+    const car = untrack(() => carApi);
+    const first = ((await car?.vehicles(signal)) ?? [])[0];
+    if (!car || !first) return { kwh: 0, perKm: DEFAULT_KWH_PER_KM };
+    const from = new Date(Date.now() - CAR_WINDOW_DAYS * 86_400_000).toISOString();
+    const recent = await car.tripsSince(first.vehicleId, from, signal);
+    const perKm =
+      recent.totalDistanceKm > 0 && recent.totalEnergyKwh > 0
+        ? recent.totalEnergyKwh / recent.totalDistanceKm
+        : DEFAULT_KWH_PER_KM;
+    return { kwh: first.batteryCapacityKwh, perKm };
   });
   let form = $state(emptyForm());
   let adding = $state(false);
@@ -88,9 +97,12 @@
   const spread = $derived(pick ? Math.round((pick.best.maxS - pick.best.minS) / 120) : 0);
   const batteryUsed = $derived.by(() => {
     const km = (pick?.route.latest?.distanceM ?? 0) / 1000;
-    const kwh = capacity.data ?? 0;
-    return km > 0 && kwh > 0 ? Math.round(((km * KWH_PER_KM) / kwh) * 100) : null;
+    const kwh = capacity.data?.kwh ?? 0;
+    const perKm = capacity.data?.perKm ?? DEFAULT_KWH_PER_KM;
+    return km > 0 && kwh > 0 ? Math.round(((km * perKm) / kwh) * 100) : null;
   });
+  const ready = $derived(!!pick && pick.best.samples >= MIN_TREND_SAMPLES);
+  const daysToTrend = $derived(pick ? Math.max(1, (MIN_TREND_SAMPLES - pick.best.samples) * 7) : 0);
   const bestSlot = $derived(pick ? ((pick.best.slot - firstSlot) / Math.max(1, lastSlot - firstSlot)) * 600 : 0);
 
   const heatCols = $derived(
@@ -142,7 +154,7 @@
     <div class="aside">
       <span class="tag">
         {samples > 0
-          ? `${formatNumber(samples)} samples${store.list.data?.provider ? ` · ${store.list.data.provider}` : ''}`
+          ? `${formatNumber(samples)} sample${samples === 1 ? '' : 's'}${store.list.data?.provider ? ` · ${store.list.data.provider}` : ''}`
           : 'No samples yet · fills as samples arrive'}
       </span>
       <button type="button" class="btn primary" onclick={() => (adding = !adding)}>
@@ -156,13 +168,11 @@
   {/if}
 
   {#if adding}
-    <section class="glass pad">
+    <section class="glass pad lift">
       <form class="form" onsubmit={save}>
         <label class="field"><span>Name</span><input bind:value={form.name} placeholder="Home to office" /></label>
-        <label class="field"><span>From</span><input bind:value={form.originLabel} placeholder="Home" /></label>
-        <label class="field"><span>From lat, lon</span><input bind:value={form.originCoords} placeholder="-33.87, 151.21" /></label>
-        <label class="field"><span>To</span><input bind:value={form.destinationLabel} placeholder="Office" /></label>
-        <label class="field"><span>To lat, lon</span><input bind:value={form.destinationCoords} placeholder="-33.80, 151.18" /></label>
+        <PlaceInput {api} label="From" near={nearHome} bind:value={form.origin} />
+        <PlaceInput {api} label="To" near={nearHome} bind:value={form.destination} />
         {#if store.formError}<p class="error wide">{store.formError}</p>{/if}
         <div class="wide">
           <button type="submit" class="btn primary" disabled={store.busy}>Save route</button>
@@ -176,7 +186,12 @@
       <span class="k">
         {DAY_NAMES[store.weekday ?? new Date().getDay()]} · {pick ? `${pick.route.origin.label} → ${pick.route.destination.label}` : 'waiting for samples'}
       </span>
-      {#if pick}
+      {#if pick && !ready}
+        <span class="serif headline">Collecting <i>samples</i></span>
+        <span class="muted body">
+          {pick.best.samples} of {MIN_TREND_SAMPLES} samples for the {pick.best.label} slot on {DAY_NAMES[store.weekday ?? new Date().getDay()]}s. First trend after about {daysToTrend} days, one new sample per slot each week.
+        </span>
+      {:else if pick}
         <span class="serif headline">Leave <i>{pick.best.label}</i> via {pick.route.name}</span>
         <span class="muted body">
           {gapMin > 0 ? `${gapMin} min faster than the slowest slot.` : 'No slot beats the others yet.'}
@@ -194,8 +209,8 @@
     <div class="tiles side">
       <div class="tile">
         <span class="k">Drive</span>
-        <span class="mono big">{pick ? formatDuration(pick.best.predictedS) : '—'}</span>
-        <span class="muted note">{pick ? `±${spread} min usual spread` : 'usual spread'}</span>
+        <span class="mono big">{pick ? formatDuration(ready ? pick.best.predictedS : pick.best.averageS) : '—'}</span>
+        <span class="muted note">{ready ? `±${spread} min usual spread` : pick ? 'latest sample' : 'usual spread'}</span>
       </div>
       <div class="tile">
         <span class="k">Battery used</span>
@@ -221,13 +236,16 @@
         {#each lines as l (l.route.id)}
           <path d={l.d} fill="none" stroke={l.color} stroke-width="2" stroke-dasharray={l.dash}></path>
         {/each}
-        {#if pick}
+        {#if pick && ready}
           <line x1={bestSlot} y1="0" x2={bestSlot} y2="220" stroke="#2D81FF" stroke-width="1" stroke-dasharray="3 3"></line>
           <text x={bestSlot + 6} y="14" font-family="Geist Mono, monospace" font-size="11" fill="#1659C4">best · {pick.best.label}</text>
         {/if}
       </svg>
+      {#if pick && !ready}
+        <p class="mono muted note">Collecting samples · first trend after about {daysToTrend} days</p>
+      {/if}
       <div class="mono muted axis">
-        {#each ticks as t, i (i)}<span>{t}</span>{/each}
+        {#each lastSlot === firstSlot ? ticks.slice(0, 1) : ticks as t, i (i)}<span>{t}</span>{/each}
         {#if ticks.length === 0}<span>No sampled slots for this weekday yet</span>{/if}
       </div>
     </section>
@@ -424,6 +442,11 @@
     color: var(--ink);
     font: inherit;
     font-size: 14px;
+  }
+
+  .lift {
+    position: relative;
+    z-index: 10;
   }
 
   .error {
