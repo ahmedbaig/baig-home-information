@@ -13,7 +13,7 @@ afterAll(() => stop());
 describe('weather feature', () => {
   it('returns a 7 day forecast for any signed in user', async () => {
     const cookie = await devLogin(base, []);
-    const res = await fetch(`${base}/api/v1/weather/forecast?lat=-33.87&lon=151.21`, {
+    const res = await fetch(`${base}/api/v1/information/weather/forecast?lat=-33.87&lon=151.21`, {
       headers: { cookie }
     });
     const body = (await res.json()) as { latitude: number; daily: { time: string[] } };
@@ -25,7 +25,7 @@ describe('weather feature', () => {
 
   it('answers 400 without lat and lon, like the weather service', async () => {
     const cookie = await devLogin(base, []);
-    const res = await fetch(`${base}/api/v1/weather/forecast`, { headers: { cookie } });
+    const res = await fetch(`${base}/api/v1/information/weather/forecast`, { headers: { cookie } });
     const body = (await res.json()) as { errors: { fields: { field: string }[] }[] };
 
     expect(res.status).toBe(400);
@@ -34,7 +34,7 @@ describe('weather feature', () => {
 
   it('rejects coordinates that are not numbers', async () => {
     const cookie = await devLogin(base, []);
-    const res = await fetch(`${base}/api/v1/weather/forecast?lat=abc&lon=151`, {
+    const res = await fetch(`${base}/api/v1/information/weather/forecast?lat=abc&lon=151`, {
       headers: { cookie }
     });
 
@@ -42,7 +42,7 @@ describe('weather feature', () => {
   });
 
   it('needs a session', async () => {
-    const res = await fetch(`${base}/api/v1/weather/forecast?lat=1&lon=2`);
+    const res = await fetch(`${base}/api/v1/information/weather/forecast?lat=1&lon=2`);
     expect(res.status).toBe(401);
   });
 });

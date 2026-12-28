@@ -39,7 +39,7 @@
   {:else if router.current === 'routes'}
     <RoutesView api={traffic} carApi={car} {index} />
   {:else if router.current === 'bulletin'}
-    <BulletinView api={bulletin} {index} {isAdmin} />
+    <BulletinView api={bulletin} {isAdmin} />
   {/if}
 </div>
 

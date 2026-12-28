@@ -9,11 +9,10 @@
 
   interface Props {
     api: BulletinApi;
-    index: number;
     isAdmin: boolean;
   }
 
-  let { api, index, isAdmin }: Props = $props();
+  let { api, isAdmin }: Props = $props();
 
   const store = new BulletinStore(untrack(() => api));
   let search = $state('');

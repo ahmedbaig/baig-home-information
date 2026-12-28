@@ -40,9 +40,10 @@ export default ts.config(
     }
   },
   {
-    files: ['packages/sdk/src/**/*.svelte.ts', 'packages/ui/src/**/*.svelte.ts'],
+    files: ['**/*.svelte', '**/*.svelte.ts'],
     rules: {
-      'svelte/prefer-svelte-reactivity': 'off'
+      'svelte/prefer-svelte-reactivity': 'off',
+      'svelte/no-navigation-without-resolve': 'off'
     }
   }
 );

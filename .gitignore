@@ -14,3 +14,4 @@ blob-report
 *.log
 
 apps/information/static/vehicle/
+docs/screenshots/
