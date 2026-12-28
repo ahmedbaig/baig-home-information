@@ -342,7 +342,7 @@
             </g>
           </svg>
           {/if}
-          <span class="mono caption">{vehicle.make} {vehicle.model}{vehicle.name && vehicle.name !== vehicle.model ? ` · ${vehicle.name}` : ''}</span>
+          <span class="mono caption">{vehicle.make} {vehicle.model}{vehicle.name && vehicle.name !== vehicle.model && vehicle.name !== `${vehicle.make} ${vehicle.model}` ? ` · ${vehicle.name}` : ''}</span>
         </div>
 
         <div class="col">
@@ -867,6 +867,7 @@
   }
 
   .warn {
+    align-self: flex-start;
     flex: 2 1 340px;
     padding: 22px;
     display: flex;

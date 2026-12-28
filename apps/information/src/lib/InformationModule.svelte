@@ -46,6 +46,7 @@
 <style>
   .module {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-gap);
     min-width: 0;
   }

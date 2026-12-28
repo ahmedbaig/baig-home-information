@@ -61,7 +61,7 @@
     {#if air}
       <div class="tile">
         <span class="k">Air</span>
-        <span class="mono val">AQI {round(air.us_aqi)} · {airLabel(air.us_aqi)}</span>
+        <span class="mono val">AQI&nbsp;{round(air.us_aqi)} {airLabel(air.us_aqi)}</span>
       </div>
     {/if}
     <div class="tile">
