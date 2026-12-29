@@ -177,17 +177,17 @@ catalogs:
       specifier: ^10.0.1
       version: 10.0.1
     '@fontsource/archivo':
-      specifier: ^5.3.0
-      version: 5.3.0
+      specifier: ^6.0.0
+      version: 6.0.0
     '@fontsource/geist-mono':
-      specifier: ^5.3.0
-      version: 5.3.0
+      specifier: ^6.0.0
+      version: 6.0.0
     '@fontsource/instrument-serif':
-      specifier: ^5.3.0
-      version: 5.3.0
+      specifier: ^6.0.0
+      version: 6.0.0
     '@fontsource/inter':
-      specifier: ^5.3.0
-      version: 5.3.0
+      specifier: ^6.0.0
+      version: 6.0.0
     '@playwright/test':
       specifier: ^1.65.1
       version: 1.65.1
@@ -365,16 +365,16 @@ importers:
     dependencies:
       '@fontsource/archivo':
         specifier: 'catalog:'
-        version: 5.3.0
+        version: 6.0.0
       '@fontsource/geist-mono':
         specifier: 'catalog:'
-        version: 5.3.0
+        version: 6.0.0
       '@fontsource/instrument-serif':
         specifier: 'catalog:'
-        version: 5.3.0
+        version: 6.0.0
       '@fontsource/inter':
         specifier: 'catalog:'
-        version: 5.3.0
+        version: 6.0.0
     devDependencies:
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
@@ -484,17 +484,17 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@fontsource/archivo@5.3.0':
-    resolution: {integrity: sha512-5DIMgPVJRi62OqdOVoogCFxP73EkNM/E0YVTSDIQlDEJfDbxqZduwM/YoNZwC9Sx1CDgpKinqf8ckRY1QNIecw==}
+  '@fontsource/archivo@6.0.0':
+    resolution: {integrity: sha512-p1qVAydi5viHfpHCn4hHnNSaK1KVq9sVNXPCNALkodBt3XoIeEnHCPT3BWtwuee/WYWpZACGB2nWLHvQzOLQiA==}
 
-  '@fontsource/geist-mono@5.3.0':
-    resolution: {integrity: sha512-UtJ1BBBCVpMYdIcW7nEB45UAoAw5M53ZXs2t0ciPW+IokuAAIc56M8+kW5tXbRJCTpDw4XTtU7proT6NdQAHTg==}
+  '@fontsource/geist-mono@6.0.0':
+    resolution: {integrity: sha512-5NU0l6cgrhvtJYQBkVYc+MOgL8xXwwguSAq0AR8h1HijkRTZfu2C4PXvqn0hYDQn0tFjD4Nu71nJvchVD6PFww==}
 
-  '@fontsource/instrument-serif@5.3.0':
-    resolution: {integrity: sha512-mDiaIg0u67sYV59fie92Wz4sM8UiVlbL7fLxnFPCKkX15DMASEnQTREbaP5S5/3DCcsoAOcQ0sV9E4AeY4QqYQ==}
+  '@fontsource/instrument-serif@6.0.0':
+    resolution: {integrity: sha512-pUP1DxGYTtO3t8fmo7wSJwQa5wXtvyG+As1nTWqtwGuIdvfowd2TKgqTMiL7Vo3lKHsPr8bHi2vGLiCGhDBhXw==}
 
-  '@fontsource/inter@5.3.0':
-    resolution: {integrity: sha512-RofMylZmjlJEfELXeNHFWBRcSs75rGU/6bV2S2jfnvv/3rPXPGe0LgUJTklcHZ9lM4OZmAVFhcJPnACfb91A3g==}
+  '@fontsource/inter@6.0.0':
+    resolution: {integrity: sha512-Czbu4oqh7nsu/uczFIfuTZue8ErqDNBOeIAb88RxiXkmVIEI2SHxWH/aIMO0XXqKx8FNDvLBAoA6pEgJjMILDw==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -1784,13 +1784,13 @@ snapshots:
 
   '@exodus/bytes@1.16.0': {}
 
-  '@fontsource/archivo@5.3.0': {}
+  '@fontsource/archivo@6.0.0': {}
 
-  '@fontsource/geist-mono@5.3.0': {}
+  '@fontsource/geist-mono@6.0.0': {}
 
-  '@fontsource/instrument-serif@5.3.0': {}
+  '@fontsource/instrument-serif@6.0.0': {}
 
-  '@fontsource/inter@5.3.0': {}
+  '@fontsource/inter@6.0.0': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
